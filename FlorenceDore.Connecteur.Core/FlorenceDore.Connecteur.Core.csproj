@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Moteur partagé : imports, contrôles, fichier retour, historique, paramètres. Utilisé par la console et l'interface. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Objets Métiers Sage 100c = composant COM 32 bits -->
+    <PlatformTarget>x86</PlatformTarget>
+    <RootNamespace>FlorenceDore.Connecteur</RootNamespace>
+    <AssemblyName>FlorenceDore.Connecteur.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <!-- Chiffrement DPAPI du mot de passe Sage (inclus dans .NET Framework, paquet séparé en .NET 10) -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
+    <!-- Lecture seule dans la base SQL de Sage (LI_No, CT_No ; palier 2 : statut facture électronique), comme Plastem -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Objets Métiers Sage 100c v12 : interop générée par TlbImp depuis objets100c.dll
+         (C:\Program Files (x86)\Common Files\Sage\Objets métiers). -->
+    <Reference Include="Interop.Objets100cLib">
+      <HintPath>lib\Interop.Objets100cLib.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+</Project>

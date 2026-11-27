@@ -1,0 +1,2 @@
+Copier ici Interop.Objets100cLib.dll (depuis le projet Plastem),
+ou ajouter la reference COM "Objets100c" dans Visual Studio (voir README).

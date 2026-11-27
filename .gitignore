@@ -1,0 +1,20 @@
+# Compilation
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+
+# Paramètres et données locales (mot de passe chiffré, historique, journaux) : jamais versionnés
+parametres*.json
+ui-theme.txt
+Logs/
+Historique/
+
+# Fichiers Flowork / Sage (données client)
+*.xlsx
+*.xls
+*.gcm
+*.mae
+*.zip

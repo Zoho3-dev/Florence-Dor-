@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Interface WinForms du connecteur Florence Doré (même socle et mêmes composants que Plastem Import). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Objets Métiers Sage 100c = composant COM 32 bits -->
+    <PlatformTarget>x86</PlatformTarget>
+    <RootNamespace>FlorenceDore.Connecteur.App</RootNamespace>
+    <AssemblyName>FlorenceDore.Connecteur.App</AssemblyName>
+    <ApplicationIcon>Fichiers\altais.ico</ApplicationIcon>
+    <!-- WFO1000 : sérialisation concepteur non pertinente (UI codée à la main, sans Designer) -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlorenceDore.Connecteur.Core\FlorenceDore.Connecteur.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Fichiers\logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Fichiers\altais.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="UI\Assets\excel.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>
