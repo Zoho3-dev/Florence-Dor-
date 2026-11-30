@@ -167,6 +167,8 @@ Légende : **Écrit** = envoyé à Sage · **Défaut** = valeur par défaut Sage
 
 Les familles clients sont rangées dans la même table que les familles d'articles (F_FAMILLE), comme le prévoit le dictionnaire ; le suivi de stock n'est pas envoyé (valeur par défaut Sage). Un code présent dans les deux onglets désigne la même fiche Sage : c'est le cas de **INTERCO** dans les fichiers reçus le 20/09/2026. Chaque code est aussi ajouté à la liste de la statistique client « Famille client » (paramètre `StatistiqueFamilleClient`), si elle existe dans Sage. Le client est rattaché à sa famille par la colonne facultative FA_CodeFamille de l'onglet clients (§ 5.3).
 
+Si la statistique « Famille client » est absente de Sage (ou si `StatistiqueFamilleClient` n'est pas paramétrée), les familles sont tout de même créées, mais l'onglet porte un avertissement (journal, interface, remarque « ATTENTION : … » sur chaque ligne du fichier retour ; les lignes restent OK) : un « OK » ne doit pas masquer que les familles ne pourront être attribuées à aucun client (cas constaté sur la base de test le 30/11/2026).
+
 ### 5.1 F_FAMILLE_ARTICLES → `IBOFamille3` (Gescom.FactoryFamille, type Détail)
 
 | Colonne | Format | Propriété Objets Métiers | Traitement |
@@ -266,7 +268,7 @@ Règles (dictionnaire corrigé le 26/11/2026 et réponses Altaïs à Flowork) :
 
 - Flowork ne peut pas garantir une numérotation de facture continue : ses documents sont importés en **bons de livraison** (DO_Type = 3) au statut **« À facturer »** (DO_Statut = 2, `DocumentStatutTypeAPrepare`). L'utilisatrice les transforme en factures dans Sage, qui numérote.
 - **Un document = une entête + toutes ses lignes** (même DO_Piece), créé d'un bloc par `Gescom.CreateProcess_Document(DocumentTypeVenteLivraison)` : si Sage refuse une ligne, rien n'est écrit. Sinon le document entier est **rejeté** : son entête et toutes ses lignes portent le motif.
-- **DO_Piece** = numéro Flowork, conservé sur le BL. **Anti-doublon** : rejet « Déjà importé » si le BL existe (`FactoryDocumentVente.ExistPiece`) ou si le numéro est déjà connu de Sage en SQL (tout document de vente, ou `DL_PieceBL` d'une facture : BL déjà transformé). Pas de mise à jour par réimport : une correction se fait à la main dans Sage.
+- **DO_Piece** = numéro Flowork, conservé sur le BL. **Anti-doublon** : statut `DEJA IMPORTE` (avertissement, pas un rejet ; badge orange « Déjà importé » dans l'interface, hors compteur Erreurs) si le BL existe (`FactoryDocumentVente.ExistPiece`) ou si le numéro est déjà connu de Sage en SQL (tout document de vente, ou `DL_PieceBL` d'une facture : BL déjà transformé). Pas de mise à jour par réimport : une correction se fait à la main dans Sage.
 - Contrôles avant écriture : format (32 + 13 colonnes du dictionnaire), puis regroupement (entête en double, entête sans ligne, ligne sans entête, CT_Num de la ligne ≠ DO_Tiers), puis existence dans Sage (client, payeur, articles, lieu, contact, périodicité).
 
 | Colonne (F_DOCENTETE) | Traitement |
@@ -275,7 +277,7 @@ Règles (dictionnaire corrigé le 26/11/2026 et réponses Altaïs à Flowork) :
 | DO_Piece, DO_Date, DO_Tiers | Obligatoires ; DO_Piece et DO_Tiers en majuscules |
 | DO_Ref | `DO_Ref` (n° de devis / dossier) |
 | DO_Period | Périodicité d'indice 1 ou 2 de la liste Sage (`Periodicite`) ; 2 exige DO_DebutPeriod et DO_FinPeriod |
-| DO_Devise | 0 seulement |
+| DO_Devise | 0 seulement : le BL est créé **sans devise** (euro). La devise recopiée de la fiche client est retirée (anciennes fiches en franc français, devise n° 1 de FLORENCE_DORE, constaté le 30/11/2026 sur CELINE, LVMH, Crédit Agricole), avec la remarque « Devise … de la fiche client ignorée … Fiche client à corriger dans Sage ». Le cours (DO_Cours, 6,55957 pour le franc) est remis à 0 avec la devise : sans cela Sage refuse le document (« Erreur de cohérence … Entête de document », v10 du 30/11/2026). Si Sage refuse encore, le message demande de mettre Devise = « Aucune » sur la fiche client |
 | LI_No | Vide → lieu principal du client ; renseigné → lieu de ce client (intitulé lu en SQL, LI_No n'étant pas exposé) |
 | CT_NumPayeur | `TiersPayeur` s'il diffère du client ; doit exister |
 | DO_Coord01…04 | `DO_Coord(1…4)` : PO, centre de coût, événement, réservé |
@@ -292,7 +294,7 @@ Règles (dictionnaire corrigé le 26/11/2026 et réponses Altaïs à Flowork) :
 | AR_Ref | Article existant ; ligne ajoutée par `AddArticle(article, DL_Qte)` |
 | DL_Design / DL_PrixUnitaire | Écrits s'ils sont renseignés (sinon valeurs de l'article) |
 | DL_Qte | Obligatoire, non nulle |
-| DL_Remise01REM_Valeur / _Type | `Remise.FromString` : « 10% » (type 1), « 15 » (montant, type 0), « 2U » (type 2) |
+| DL_Remise01REM_Valeur / _Type | Remise 1 de la ligne écrite par ses champs `REM_Type` (0 montant, 1 pourcentage, 2 unité) et `REM_Valeur`, puis relue : si Sage ne garde pas le type ou la valeur, le document est rejeté. Le texte (`FromString`) n'est plus utilisé seul : « 15 » y est lu comme 15 % (remise en montant transformée en pourcentage, constaté le 30/11/2026 sur FC06900326) |
 | DL_Taxe1 / DL_TypeTaux1 / DL_TypeTaxe1 | 20 / 0 / 0 ou vides ; la taxe calculée par Sage (`Taxe(1)`) doit être une TVA à 20 % en pourcentage, sinon le document est rejeté |
 
 Fichier retour : `LI_No` réellement porté par le BL (lu en SQL), `DO_Heure`, `DO_TotalHT`, `DO_TotalHTNet`, `DO_TotalTTC`, `DO_NetAPayer` ; REMARQUE « BL créé au statut « À facturer » » suivie des éventuelles remarques.
@@ -305,8 +307,8 @@ Fichier retour : `LI_No` réellement porté par le BL (lu en SQL), `DO_Heure`, `
 - Simulation : `<nom du fichier>_SIMULATION_<aaaaMMjj_HHmmss>.xlsx`, **uniquement** dans `DossierHistorique\Retours` (rien dans Sortie).
 - Depuis l'interface, vue **Exports** : la carte « Fichier de retour Flowork » ouvre le dossier d'export ; la liste des exécutions permet d'ouvrir chaque retour (icône Excel) ou de le **redéposer** dans le dossier d'export.
 - Contenu : **le classeur reçu, inchangé**, avec deux colonnes ajoutées à la fin de chaque onglet traité :
-  - **STATUT** : `OK` ou `REJET` ;
-  - **REMARQUE** : vide si OK, sinon la ou les raisons du rejet.
+  - **STATUT** : `OK`, `REJET` ou, pour les documents de vente seulement, `DEJA IMPORTE` (document déjà présent dans Sage : ni créé ni modifié ; ce n'est pas une erreur, il ne compte pas dans les rejets et ne rend pas le traitement « avec rejets ») ;
+  - **REMARQUE** : vide si OK, sinon la ou les raisons du rejet (pour `DEJA IMPORTE` : « Déjà importé : … »).
 - Onglet clients : CT_DateMAJ est rempli avec la date et l'heure du traitement pour les lignes OK.
 - Onglets lieux de livraison et contacts : LI_No et CT_No sont remplis avec les numéros attribués par Sage pour les lignes OK, lus en SQL après l'import de l'onglet (une requête par onglet, rapprochement CT_Num + LI_Intitule, ou CT_Num + CT_Nom + CT_Prenom).
 - Onglet rejeté en entier (en-têtes non conformes) : la cellule d'en-tête STATUT contient « REJET : en-têtes non conformes… » suivi de la liste attendue.
@@ -318,6 +320,7 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 
 - **Quoi** : factures de vente comptabilisées (DO_Type = 7), avoirs compris (DO_Provenance 1 ou 2), lues en **SQL lecture seule** (les Objets Métiers n'exposent pas DO_EStatut pour les ventes).
 - **Fichier** : `DossierSortie\FLORENCE_DORE_EXPORT_FACTURES_<aaaaMMjj_HHmmss>.xlsx` (copie dans `DossierHistorique\Retours`), même structure que l'aller : onglet `F_DOCENTETE` (32 colonnes, DO_Piece = n° de facture Sage, DO_EStatut, totaux, montant réglé…) et onglet `F_DOC_LIGNES VENTES` (13 colonnes). Deux colonnes ajoutées **en fin d'onglet**, à faire valider par Flowork : `DO_DateEcheance` (plus proche échéance non réglée, F_DOCREGL) et `DL_PieceBL` (n° du BL Flowork d'origine de la ligne : une facture peut regrouper plusieurs BL). Une colonne absente de la base (selon la version de Sage) est exportée vide.
+- **Formats** : une date vide de Sage (stockée au 01/01/1753, affichée 31/12/1752) est exportée **vide** (ex. DO_DebutPeriod / DO_FinPeriod) ; DO_Heure, stockée « 000HHMMSS » par Sage, est exportée « HH:mm:ss », comme dans le fichier retour de l'import (corrigé après le premier export réel du 30/11/2026, facture FA202611004).
 - **Incrémental** : chaque facture est envoyée une fois, puis renvoyée quand change son statut de facture électronique, son montant réglé, son total ou son échéance. L'état est gardé dans `DossierHistorique\Etat\export_factures.json` (non effacé par « Vider l'historique »). La case « Renvoyer toutes les factures » (vue Exports) ignore cet état.
 - **Quand** : bouton **Générer l'export** (vue Exports), ou `FlorenceDore.Connecteur.exe --export-factures`, ou automatiquement : le passage du Planificateur qui fait l'import exporte aussi quand c'est l'heure (`ExportToutesLesHeures` > 0 : toutes les N heures ; sinon une fois par jour à partir de `ExportHeure`). Rien d'automatique si l'automatisation est désactivée.
 - Rien de nouveau : aucun fichier, l'historique note « Aucune facture nouvelle ou modifiée ».
@@ -341,7 +344,7 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 | `Client X inexistant dans Sage.` | Contact ou lieu d'un client non créé | Corriger le client, puis renvoyer |
 | `REJET : en-têtes non conformes au dictionnaire…` | Colonne renommée, ajoutée ou déplacée | Revenir au format du dictionnaire |
 | `Document X rejeté : …` | Documents de vente : une erreur sur l'entête ou une ligne rejette tout le document | Corriger la ligne citée, renvoyer le document |
-| `Déjà importé : …` | DO_Piece déjà présent dans Sage (BL, ou BL déjà facturé) | Ne pas renvoyer ; corriger à la main dans Sage si besoin |
+| `Déjà importé : …` (STATUT `DEJA IMPORTE`, avertissement) | DO_Piece déjà présent dans Sage (BL, ou BL déjà facturé) | Rien à faire : document ignoré. Ne pas renvoyer ; corriger à la main dans Sage si besoin |
 | `Entête absente : …` / `Aucune ligne dans …` | Lignes sans entête, ou entête sans ligne | Envoyer l'entête et ses lignes ensemble |
 | `Ligne n : taxe … au lieu de la TVA à 20 %.` | Article ou client qui ne donne pas une TVA à 20 % | Revoir le code taxe de l'article ou la catégorie du client |
 | `Information libre de document « … » introuvable dans Sage` | Information libre de document non créée | La créer dans les Paramètres société, ou corriger son intitulé dans les Paramètres |

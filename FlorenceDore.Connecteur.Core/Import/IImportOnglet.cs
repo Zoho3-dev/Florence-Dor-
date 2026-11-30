@@ -27,4 +27,13 @@ namespace FlorenceDore.Connecteur.Import
         /// </summary>
         bool Importer(LigneExcel ligne, SageConnexion sage);
     }
+
+    /// <summary>
+    /// Onglet qui peut signaler, après import, un avertissement sans rejet (paramétrage Sage incomplet, par exemple).
+    /// </summary>
+    public interface IAvertissementOnglet
+    {
+        /// <summary>Message d'avertissement, ou null si tout est en place. Appelé une fois, après l'import des lignes.</summary>
+        string Avertissement(SageConnexion sage);
+    }
 }

@@ -12,7 +12,7 @@ namespace FlorenceDore.Connecteur.Import
     /// présent dans les deux onglets du fichier Flowork) est la même fiche Sage et voit son intitulé mis à jour.
     /// Le rattachement d'un client à sa famille passe par la statistique client « Famille client » (ClientImport).
     /// </summary>
-    public sealed class FamilleClientImport : IImportOnglet
+    public sealed class FamilleClientImport : IImportOnglet, IAvertissementOnglet
     {
         private static readonly ChampSpec[] Colonnes =
         {
@@ -75,6 +75,19 @@ namespace FlorenceDore.Connecteur.Import
             if (sage.IndexStatistiqueTiers(_statistiqueFamille) > 0)
                 sage.AssurerValeurStatistiqueTiers(_statistiqueFamille, code);
             return !existe;
+        }
+
+        /// <summary>
+        /// Sans la statistique client, les familles sont créées mais ne peuvent être attribuées à aucun client :
+        /// avertissement (sans rejet) plutôt qu'un « OK » trompeur (constaté sur la base de test le 30/11/2026).
+        /// </summary>
+        public string Avertissement(SageConnexion sage)
+        {
+            if (string.IsNullOrWhiteSpace(_statistiqueFamille))
+                return "Statistique « Famille client » non paramétrée (Paramètres > Règles d'import) : familles créées, mais non attribuables aux clients.";
+            if (sage.IndexStatistiqueTiers(_statistiqueFamille) > 0) return null;
+            return "Statistique client « " + _statistiqueFamille + " » absente de Sage : familles créées, mais non attribuables aux clients. "
+                + "La créer dans Paramètres société > Tiers > Statistiques, puis relancer l'import.";
         }
     }
 }

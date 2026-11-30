@@ -31,6 +31,8 @@ namespace FlorenceDore.Connecteur.Import
             /// <summary>Motifs propres au document (doublon, aucune ligne, refus Sage…).</summary>
             public readonly List<string> Erreurs = new List<string>();
             public readonly List<string> Remarques = new List<string>();
+            /// <summary>Déjà présent dans Sage (anti-doublon) : motif, ou null si le document est nouveau.</summary>
+            public string DejaImporte;
 
             public bool Valide
             {
@@ -108,6 +110,12 @@ namespace FlorenceDore.Connecteur.Import
                     continue;
                 }
 
+                if (document.DejaImporte != null)
+                {
+                    MarquerDejaImporte(document, resEntetes, resLignes, statutEntetes, statutLignes);
+                    continue;
+                }
+
                 if (simulation)
                 {
                     ValiderDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, null, true);
@@ -124,6 +132,11 @@ namespace FlorenceDore.Connecteur.Import
                     if (sql != null && sql.PiecesConnues != null) sql.PiecesConnues.Add(document.Piece);
                     crees.Add(document);
                 }
+                catch (DocumentDejaImporteException ex)
+                {
+                    document.DejaImporte = ex.Message;
+                    MarquerDejaImporte(document, resEntetes, resLignes, statutEntetes, statutLignes);
+                }
                 catch (Exception ex)
                 {
                     document.Erreurs.Add(ex.Message);
@@ -138,9 +151,10 @@ namespace FlorenceDore.Connecteur.Import
                 r.Statut = r.Rejets > 0 ? StatutOnglet.AvecRejets : StatutOnglet.Succes;
                 r.Lignes = r.Lignes.OrderBy(l => l.Ligne).ToList();
             }
-            _journal.Ecrire(string.Format("[{0}] {1} document(s) : {2} {3}, {4} rejeté(s) ; {5} ligne(s) d'entête, {6} ligne(s) d'articles.",
-                DocumentVenteImport.Libelle, documents.Count, simulation ? documents.Count(d => d.Valide) : crees.Count,
-                simulation ? "valide(s)" : "BL créé(s)", documents.Count(d => !d.Valide), entetes.Count, lignes.Count));
+            int dejaImportes = documents.Count(d => d.Valide && d.DejaImporte != null);
+            _journal.Ecrire(string.Format("[{0}] {1} document(s) : {2} {3}, {4} déjà importé(s) (ignorés), {5} rejeté(s) ; {6} ligne(s) d'entête, {7} ligne(s) d'articles.",
+                DocumentVenteImport.Libelle, documents.Count, simulation ? documents.Count(d => d.Valide && d.DejaImporte == null) : crees.Count,
+                simulation ? "valide(s)" : "BL créé(s)", dejaImportes, documents.Count(d => !d.Valide), entetes.Count, lignes.Count));
             SignalerDocuments(progression, total, total, resEntetes);
             return resultats;
         }
@@ -301,7 +315,7 @@ namespace FlorenceDore.Connecteur.Import
                 LigneExcel entete = document.Entete.Ligne;
                 string tiers = entete.Texte("DO_Tiers");
                 if (pieces.Contains(document.Piece))
-                    document.Erreurs.Add("Déjà importé : le numéro " + document.Piece + " est déjà utilisé dans Sage.");
+                    document.DejaImporte = "Déjà importé : le numéro " + document.Piece + " est déjà utilisé dans Sage (non modifié).";
                 if (!clients.Contains(tiers))
                     document.Erreurs.Add("Client " + tiers + " inexistant dans Sage.");
                 string payeur = entete.Texte("CT_NumPayeur");
@@ -357,6 +371,26 @@ namespace FlorenceDore.Connecteur.Import
                 RejeterLigneDocument(resLignes, ligne, statutLignes, remarque, document.Piece);
             }
             _journal.Ecrire("[" + DocumentVenteImport.Libelle + "] " + motifDocument);
+        }
+
+        /// <summary>
+        /// Document déjà présent dans Sage (anti-doublon) : statut « DEJA IMPORTE » sur l'entête et ses lignes, compté à
+        /// part (pas un rejet). Visible pour signaler qu'une éventuelle modification envoyée par Flowork n'est pas appliquée.
+        /// </summary>
+        private void MarquerDejaImporte(Document document, ResultatOnglet resEntetes, ResultatOnglet resLignes, int statutEntetes, int statutLignes)
+        {
+            string remarque = document.DejaImporte;
+            if (document.Entete != null) MarquerLigneDejaImportee(resEntetes, document.Entete, statutEntetes, remarque);
+            foreach (LigneDocument ligne in document.Lignes)
+                MarquerLigneDejaImportee(resLignes, ligne, statutLignes, remarque);
+            _journal.Ecrire("[" + DocumentVenteImport.Libelle + "] " + remarque);
+        }
+
+        private static void MarquerLigneDejaImportee(ResultatOnglet resultat, LigneDocument ligne, int colonneStatut, string remarque)
+        {
+            FichierRetour.Ecrire(ligne.Xl, colonneStatut, FichierRetour.DejaImporte, remarque);
+            resultat.DejaImportes++;
+            resultat.Lignes.Add(new LigneTraitee { Ligne = ligne.Ligne.Numero, Statut = StatutLigne.DejaImporte, Valeurs = ligne.Ligne.Valeurs(), Remarque = remarque });
         }
 
         private static void RejeterLigneDocument(ResultatOnglet resultat, LigneDocument ligne, int colonneStatut, string remarque, string piece)

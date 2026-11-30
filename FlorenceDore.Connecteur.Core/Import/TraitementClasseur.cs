@@ -138,7 +138,9 @@ namespace FlorenceDore.Connecteur.Import
 
             entree.Fin = DateTime.Now;
             _historique.Enregistrer(entree);
-            _journal.Ecrire(string.Format("Fin du traitement : {0} OK, {1} rejet(s).", entree.TotalOk, entree.TotalRejets));
+            _journal.Ecrire(entree.TotalDejaImportes > 0
+                ? string.Format("Fin du traitement : {0} OK, {1} déjà importé(s), {2} rejet(s).", entree.TotalOk, entree.TotalDejaImportes, entree.TotalRejets)
+                : string.Format("Fin du traitement : {0} OK, {1} rejet(s).", entree.TotalOk, entree.TotalRejets));
             return entree;
         }
 
@@ -273,6 +275,7 @@ namespace FlorenceDore.Connecteur.Import
             resultat.Statut = resultat.Rejets > 0 ? StatutOnglet.AvecRejets : StatutOnglet.Succes;
             resultat.Lignes = resultat.Lignes.OrderBy(l => l.Ligne).ToList(); // la seconde passe ajoute en fin de liste
             if (!simulation) CompleterNumerosSage(onglet, import, resultat, attendus);
+            if (!simulation) SignalerAvertissement(onglet, import, sage, resultat, colonneStatut);
             _journal.Ecrire(string.Format("[{0}] {1} OK ({2} créé(s), {3} mis à jour), {4} rejet(s)",
                 import.NomOnglet, resultat.Ok, resultat.Creations, resultat.MisesAJour, resultat.Rejets));
             Signaler(progression, import, lignes.Count, lignes.Count, resultat);
@@ -341,6 +344,33 @@ namespace FlorenceDore.Connecteur.Import
             _journal.Ecrire(string.Format("[{0}] {1} renvoyé pour {2} ligne(s) sur {3}.", import.NomOnglet, colonneNumero, trouves, importees.Count));
             if (trouves < importees.Count)
                 Avertir(resultat, import, string.Format("{0} introuvable en SQL pour {1} ligne(s) importée(s).", colonneNumero, importees.Count - trouves));
+        }
+
+        /// <summary>
+        /// Avertissement propre à l'onglet (ex. statistique « Famille client » absente) : message sur l'onglet (journal,
+        /// interface) et REMARQUE sur chaque ligne importée du fichier retour ; les lignes restent OK.
+        /// </summary>
+        private void SignalerAvertissement(IXLWorksheet onglet, IImportOnglet import, SageConnexion sage, ResultatOnglet resultat, int colonneStatut)
+        {
+            var avertissement = import as IAvertissementOnglet;
+            if (avertissement == null || resultat.Ok == 0) return;
+            string message;
+            try
+            {
+                message = avertissement.Avertissement(sage);
+            }
+            catch (Exception ex)
+            {
+                message = "Contrôle du paramétrage Sage impossible : " + ex.Message;
+            }
+            if (string.IsNullOrEmpty(message)) return;
+
+            Avertir(resultat, import, message);
+            foreach (LigneTraitee ligne in resultat.Lignes.Where(l => l.Statut == StatutLigne.Cree || l.Statut == StatutLigne.MisAJour))
+            {
+                FichierRetour.Ecrire(onglet.Row(ligne.Ligne), colonneStatut, FichierRetour.Ok, "ATTENTION : " + message);
+                ligne.Remarque = "ATTENTION : " + message;
+            }
         }
 
         private void Avertir(ResultatOnglet resultat, IImportOnglet import, string message)

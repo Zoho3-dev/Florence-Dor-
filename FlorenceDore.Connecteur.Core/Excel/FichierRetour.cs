@@ -10,6 +10,8 @@ namespace FlorenceDore.Connecteur.Excel
     {
         public const string Ok = "OK";
         public const string Rejet = "REJET";
+        /// <summary>Document déjà présent dans Sage : ni créé ni modifié (anti-doublon), ce n'est pas une erreur.</summary>
+        public const string DejaImporte = "DEJA IMPORTE";
 
         /// <summary>Ajoute les en-têtes STATUT et REMARQUE ; retourne le numéro de la colonne STATUT.</summary>
         public static int AjouterColonnes(IXLWorksheet onglet, int nbColonnes)

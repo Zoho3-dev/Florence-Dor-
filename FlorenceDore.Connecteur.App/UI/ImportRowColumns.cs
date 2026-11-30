@@ -218,6 +218,7 @@ namespace FlorenceDore.Connecteur.App.UI
             ImportRowStatus.Created => "Créée",
             ImportRowStatus.Updated => "MAJ",
             ImportRowStatus.Error => "Erreur",
+            ImportRowStatus.AlreadyImported => "Déjà importé",
             _ => ""
         };
 
@@ -232,6 +233,10 @@ namespace FlorenceDore.Connecteur.App.UI
             ImportRowStatus.Error => (
                 dark ? Color.FromArgb(58, 36, 40) : Color.FromArgb(252, 236, 236),
                 dark ? Color.FromArgb(240, 104, 104) : Color.FromArgb(224, 82, 82)),
+            // Avertissement (orange) : document déjà dans Sage, non modifié.
+            ImportRowStatus.AlreadyImported => (
+                dark ? Color.FromArgb(58, 46, 28) : Color.FromArgb(255, 244, 229),
+                dark ? Color.FromArgb(240, 170, 80) : Color.FromArgb(214, 130, 32)),
             _ => (
                 dark ? Color.FromArgb(42, 42, 72) : Color.FromArgb(238, 240, 252),
                 dark ? Color.FromArgb(122, 114, 236) : Color.FromArgb(92, 79, 224))

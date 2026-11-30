@@ -59,7 +59,7 @@ Déroulé :
 3. Chaque ligne est contrôlée (obligatoire, longueur, type, valeurs autorisées), puis créée ou mise à jour dans Sage.
    Une cellule vide efface la donnée existante (« on écrase »).
 4. Un client dont le compte payeur n'existe pas encore est retenté à la fin de l'onglet.
-5. Fichier retour : le classeur reçu + colonnes STATUT (OK / REJET) et REMARQUE ;
+5. Fichier retour : le classeur reçu + colonnes STATUT (OK / REJET / DEJA IMPORTE pour un document déjà dans Sage) et REMARQUE ;
    CT_DateMAJ = date et heure du traitement pour les clients importés.
    Déposé dans `DossierSortie` (sauf simulation) et conservé dans `DossierHistorique\Retours`.
 6. Import réel complet : le fichier reçu est renommé avec la date et l'heure et déplacé dans `DossierTraite`.
@@ -75,7 +75,7 @@ Déroulé :
 | F_COMPTETCLIENTS | CT_Num (ID Flowork stocké dans l'info libre) |
 | F_CONTACT CLIENT | CT_Num + CT_Nom + CT_Prenom |
 | Client Lieu Livraison | CT_Num + LI_Intitule ; le lieu principal créé par Sage à la création du client est mis à jour, pas dupliqué |
-| F_DOCENTETE + F_DOC_LIGNES VENTES | DO_Piece (n° Flowork) : un document déjà connu de Sage est rejeté, jamais mis à jour |
+| F_DOCENTETE + F_DOC_LIGNES VENTES | DO_Piece (n° Flowork) : un document déjà connu de Sage est marqué « DEJA IMPORTE » (ignoré, pas une erreur), jamais mis à jour |
 
 ## Points à vérifier sur la base de test
 

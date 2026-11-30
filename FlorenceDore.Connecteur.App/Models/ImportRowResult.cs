@@ -20,7 +20,10 @@ namespace FlorenceDore.Connecteur.App.Models
         Updated,
 
         /// <summary>Ligne rejetée ou en échec de traitement.</summary>
-        Error
+        Error,
+
+        /// <summary>Document déjà présent dans Sage (anti-doublon) : ni créé ni modifié, ce n'est pas une erreur.</summary>
+        AlreadyImported
     }
 
     /// <summary>Catégorie métier d'un import (détermine colonnes et icône).</summary>

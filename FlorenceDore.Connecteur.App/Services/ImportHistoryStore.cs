@@ -87,7 +87,7 @@ namespace FlorenceDore.Connecteur.App.Services
                 Date = entree.Fin > entree.Debut ? entree.Fin : entree.Debut,
                 Import = libelle,
                 Fichier = fichier,
-                Lignes = onglets.Sum(o => o.Ok + o.Rejets),
+                Lignes = onglets.Sum(o => o.Ok + o.Rejets + o.DejaImportes),
                 Creations = onglets.Sum(o => o.Creations),
                 Maj = onglets.Sum(o => o.MisesAJour),
                 Erreurs = onglets.Sum(o => o.Rejets) + rejetsOnglets,
@@ -120,7 +120,8 @@ namespace FlorenceDore.Connecteur.App.Services
                     {
                         LineNumber = ligne.Ligne,
                         Status = ToStatus(ligne.Statut),
-                        Error = ligne.Statut == StatutLigne.Rejet ? (ligne.Remarque ?? "") : ""
+                        // La raison est aussi affichée pour un document déjà importé (« non modifié »).
+                        Error = ligne.Statut == StatutLigne.Rejet || ligne.Statut == StatutLigne.DejaImporte ? (ligne.Remarque ?? "") : ""
                     };
                     Dictionary<string, string> valeurs = ligne.Valeurs ?? new Dictionary<string, string>();
                     if (complet)
@@ -207,6 +208,7 @@ namespace FlorenceDore.Connecteur.App.Services
         {
             StatutLigne.Cree => ImportRowStatus.Created,
             StatutLigne.Rejet => ImportRowStatus.Error,
+            StatutLigne.DejaImporte => ImportRowStatus.AlreadyImported,
             _ => ImportRowStatus.Updated
         };
 

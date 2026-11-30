@@ -273,6 +273,8 @@ namespace FlorenceDore.Connecteur.Export
                 {
                     object valeur;
                     if (!donnee.TryGetValue(colonnes[c], out valeur) || valeur == null) continue;
+                    valeur = Normaliser(colonnes[c], valeur);
+                    if (valeur == null) continue;
                     IXLCell cellule = onglet.Cell(ligne, c + 1);
                     if (valeur is DateTime)
                     {
@@ -290,6 +292,30 @@ namespace FlorenceDore.Connecteur.Export
             }
             onglet.SheetView.FreezeRows(1);
             onglet.Columns().AdjustToContents(1, Math.Min(ligne, 200));
+        }
+
+        /// <summary>
+        /// Valeurs Sage converties pour Flowork (constaté sur le serveur le 30/11/2026) :
+        /// - une date vide est stockée par Sage au 01/01/1753 (affichée 31/12/1752) : cellule laissée vide ;
+        /// - DO_Heure est stockée « 000HHMMSS » (ex. 000173755) : écrite « HH:mm:ss » comme dans le fichier retour de l'import.
+        /// Null = cellule vide.
+        /// </summary>
+        internal static object Normaliser(string colonne, object valeur)
+        {
+            if (valeur is DateTime && ((DateTime)valeur).Year < 1900)
+                return null;
+            if (string.Equals(colonne, "DO_Heure", StringComparison.OrdinalIgnoreCase))
+            {
+                string heure = Texte(valeur);
+                if (heure.Length == 0) return null;
+                if (heure.Length >= 6 && heure.All(char.IsDigit))
+                {
+                    string hhmmss = heure.Substring(heure.Length - 6);
+                    return hhmmss.Substring(0, 2) + ":" + hhmmss.Substring(2, 2) + ":" + hhmmss.Substring(4, 2);
+                }
+                return heure;
+            }
+            return valeur;
         }
 
         /// <summary>Ce qui, en changeant, justifie de renvoyer la facture : statut RFE, règlement, total, échéance.</summary>

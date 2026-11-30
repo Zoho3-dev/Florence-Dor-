@@ -901,7 +901,8 @@ namespace FlorenceDore.Connecteur.App.UI
             {
                 int absolute = _currentPage * PageSize + idx;
                 if (absolute < _visibleRows.Count
-                    && _visibleRows[absolute].Status == ImportRowStatus.Error)
+                    && (_visibleRows[absolute].Status == ImportRowStatus.Error
+                        || _visibleRows[absolute].Status == ImportRowStatus.AlreadyImported))
                 {
                     _tableBody.Cursor = Cursors.Hand;
                     return;
@@ -921,6 +922,14 @@ namespace FlorenceDore.Connecteur.App.UI
                 return;
 
             ImportRowResult row = _visibleRows[absolute];
+            if (row.Status == ImportRowStatus.AlreadyImported)
+            {
+                using var info = new ErrorDetailForm($"Déjà importé — ligne {row.LineNumber}",
+                    new[] { row.Error ?? "", "Ce document existe déjà dans Sage : il n'a été ni créé ni modifié. Ce n'est pas une erreur." },
+                    _bg, _bgCard, _text, _primary);
+                info.ShowDialog(this);
+                return;
+            }
             if (row.Status != ImportRowStatus.Error)
                 return;
 
@@ -1125,6 +1134,16 @@ namespace FlorenceDore.Connecteur.App.UI
                 widths[0] = IndexColMinWidth;
                 widths[^1] = Math.Max(40, widths[^1] - deficit);
             }
+
+            // Colonne Statut : assez large pour le badge le plus long (« Déjà importé »).
+            int statut = widths.Length - 2;
+            int statutMin = TextRenderer.MeasureText(ImportRowColumns.StatusLabel(ImportRowStatus.AlreadyImported), BadgeFont).Width + 16 + 2 * PadCol;
+            if (statut > 0 && widths[statut] < statutMin)
+            {
+                int deficit = statutMin - widths[statut];
+                widths[statut] = statutMin;
+                widths[^1] = Math.Max(40, widths[^1] - deficit);
+            }
             return widths;
         }
 
@@ -1225,7 +1244,9 @@ namespace FlorenceDore.Connecteur.App.UI
                 DrawStatusBadge(g, row.Status, x, y, colWidths[col]);
                 x += colWidths[col++];
 
-                string raison = isError ? ImportErrorFormatter.ResolveForRow(row, _errors) : "";
+                // Déjà importé : la raison (« non modifié ») est affichée en gris, ce n'est pas une erreur.
+                string raison = isError ? ImportErrorFormatter.ResolveForRow(row, _errors)
+                    : row.Status == ImportRowStatus.AlreadyImported ? RaisonDejaImporte(row.Error) : "";
                 DrawCell(g, raison, x, y, colWidths[col], isError ? _red : _textMuted, CellFont, PadCol);
 
                 using Pen pen = new Pen(_rowDivider);
@@ -1244,6 +1265,14 @@ namespace FlorenceDore.Connecteur.App.UI
             TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
                 | (center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
             TextRenderer.DrawText(g, text, font, rect, fg, flags);
+        }
+
+        /// <summary>Raison d'un document déjà importé, sans le préfixe « Déjà importé : » déjà porté par le badge.</summary>
+        private static string RaisonDejaImporte(string remarque)
+        {
+            const string prefixe = "Déjà importé : ";
+            string r = remarque ?? "";
+            return r.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase) ? r.Substring(prefixe.Length) : r;
         }
 
         private void DrawStatusBadge(Graphics g, ImportRowStatus status, int x, int y, int width)

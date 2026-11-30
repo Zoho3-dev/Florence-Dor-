@@ -17,6 +17,12 @@ namespace FlorenceDore.Connecteur.Import
     /// factures dans Sage, qui numérote. Un document = une entête + toutes ses lignes, créé d'un bloc (processus
     /// IPMDocument transactionnel) ou rejeté en entier.
     /// </summary>
+    /// <summary>Document déjà présent dans Sage (anti-doublon) : signalé « déjà importé », pas en erreur.</summary>
+    public sealed class DocumentDejaImporteException : InvalidOperationException
+    {
+        public DocumentDejaImporteException(string message) : base(message) { }
+    }
+
     public static class DocumentVenteImport
     {
         public const string Libelle = "Documents de vente";
@@ -150,9 +156,9 @@ namespace FlorenceDore.Connecteur.Import
 
             // 1. Anti-doublon : BL encore présent, ou numéro déjà connu de Sage (document de vente, BL déjà facturé).
             if (gescom.FactoryDocumentVente.ExistPiece(DocumentType.DocumentTypeVenteLivraison, piece))
-                throw new InvalidOperationException("Déjà importé : le bon de livraison " + piece + " existe dans Sage.");
+                throw new DocumentDejaImporteException("Déjà importé : le bon de livraison " + piece + " existe dans Sage (non modifié).");
             if (sql != null && sql.PiecesConnues != null && sql.PiecesConnues.Contains(piece))
-                throw new InvalidOperationException("Déjà importé : le numéro " + piece + " est déjà utilisé dans Sage (document de vente ou BL déjà facturé).");
+                throw new DocumentDejaImporteException("Déjà importé : le numéro " + piece + " est déjà utilisé dans Sage (document de vente ou BL déjà facturé ; non modifié).");
 
             // 2. Existence de tout ce que le document référence, avant toute écriture.
             if (!compta.FactoryClient.ExistNumero(tiers))
@@ -202,6 +208,7 @@ namespace FlorenceDore.Connecteur.Import
             if (livraison.HasValue) document.DO_DateLivrRealisee = livraison.Value;
             if (periodicite != null) document.Periodicite = periodicite;
             document.DO_Statut = DocumentStatutType.DocumentStatutTypeAPrepare; // 2 = « À facturer » pour un BL
+            string deviseRetiree = AppliquerDevise(document, entete, tiers, remarques);
 
             for (int i = 0; i < 3; i++)
             {
@@ -241,7 +248,7 @@ namespace FlorenceDore.Connecteur.Import
                 if (prix.HasValue) ligneDoc.DL_PrixUnitaire = prix.Value;
                 double? remise = ligne.Decimal("DL_Remise01REM_Valeur");
                 if (remise.HasValue && remise.Value > 0)
-                    ligneDoc.Remise.FromString(FormatRemise(remise.Value, ligne.Entier("DL_Remise01REM_Type") ?? 0));
+                    EcrireRemise(ligneDoc, remise.Value, ligne.Entier("DL_Remise01REM_Type") ?? 0);
                 ControlerTaxe(ligneDoc, ligne, remarques);
             }
 
@@ -250,7 +257,11 @@ namespace FlorenceDore.Connecteur.Import
                 var erreurs = new List<string>();
                 foreach (IFailInfo erreur in process.Errors)
                     erreurs.Add(erreur.Text);
-                throw new InvalidOperationException("Sage refuse le document : " + string.Join(" ; ", erreurs.Where(e => !string.IsNullOrWhiteSpace(e))));
+                string message = "Sage refuse le document : " + string.Join(" ; ", erreurs.Where(e => !string.IsNullOrWhiteSpace(e)));
+                if (deviseRetiree != null)
+                    message += " — La fiche client " + tiers + " porte la devise « " + deviseRetiree + " » : dans Sage, mettre "
+                        + "Devise = « Aucune » sur la fiche client, puis relancer l'import.";
+                throw new InvalidOperationException(message);
             }
             process.Process();
 
@@ -265,6 +276,8 @@ namespace FlorenceDore.Connecteur.Import
                 cree.TotalTTC = bl.DO_TotalTTC;
                 cree.NetAPayer = bl.DO_NetAPayer;
                 cree.Heure = bl.DO_Heure;
+                if (bl.Devise != null)
+                    cree.Remarques.Add("ATTENTION : BL enregistré avec une devise (" + bl.Devise.D_Intitule + ") alors que DO_Devise = 0 : à corriger dans Sage.");
             }
             catch (Exception ex)
             {
@@ -346,11 +359,61 @@ namespace FlorenceDore.Connecteur.Import
                 remarques.Add(remarque);
         }
 
-        /// <summary>Remise au format Sage : « 10% » (pourcentage), « 15 » (montant), « 2U » (unité).</summary>
-        private static string FormatRemise(double valeur, int type)
+        /// <summary>
+        /// Devise du BL : le fichier n'accepte que DO_Devise = 0 (euro, monnaie de tenue), le BL est donc créé sans devise.
+        /// Sans cette écriture, le BL gardait la devise recopiée de la fiche client par SetDefaultClient : franc français
+        /// (devise n° 1) sur d'anciennes fiches de FLORENCE_DORE (CELINE, LVMH, Crédit Agricole ; constaté le 30/11/2026).
+        /// Appelée après le client et le payeur (qui recopient leurs valeurs par défaut) et avant les lignes (prix calculés
+        /// selon la devise). Le cours recopié avec la devise (6,55957 pour le franc) est remis à 0 : un document sans devise
+        /// mais avec un cours est refusé par Sage (« Erreur de cohérence … Entête de document », constaté le 30/11/2026).
+        /// Si Sage garde une devise malgré tout, le document est rejeté.
+        /// Retourne l'intitulé de la devise retirée (pour expliquer un éventuel refus de Sage), null si rien n'a été retiré.
+        /// </summary>
+        private static string AppliquerDevise(IBODocumentVente3 document, LigneExcel entete, string tiers, List<string> remarques)
         {
-            string nombre = valeur.ToString("0.####", CultureInfo.CurrentCulture);
-            return type == 1 ? nombre + "%" : type == 2 ? nombre + "U" : nombre;
+            if ((entete.Entier("DO_Devise") ?? 0) != 0) return null;   // impossible aujourd'hui (seul 0 est accepté)
+            IBPDevise2 deviseFiche = document.Devise;
+            if (deviseFiche == null) return null;
+
+            string intitule;
+            try { intitule = deviseFiche.D_Intitule; }
+            catch { intitule = "?"; }
+            document.Devise = null;
+            if (document.DO_Cours != 0) document.DO_Cours = 0;
+            if (document.Devise != null)
+                throw new InvalidOperationException("Devise « " + intitule + " » de la fiche client " + tiers
+                    + " impossible à retirer du BL (DO_Devise = 0 attendu, document en euros) : dans Sage, mettre Devise = « Aucune » sur la fiche client.");
+            remarques.Add("Devise « " + intitule + " » de la fiche client " + tiers + " ignorée : BL en euros (DO_Devise = 0). Fiche client à corriger dans Sage.");
+            return intitule;
+        }
+
+        /// <summary>
+        /// Remise 1 de la ligne, écrite par son type et sa valeur (DL_Remise01REM_Type : 0 montant, 1 pourcentage, 2 unité).
+        /// Le texte n'est pas fiable : FromString(« 15 ») est lu par Sage comme 15 %, ce qui transformait une remise
+        /// en montant en pourcentage (constaté sur le serveur le 30/11/2026). Le texte ne sert qu'à créer l'élément de remise.
+        /// Relecture : si Sage ne garde pas le type ou la valeur demandés, le document est rejeté plutôt que créé avec un
+        /// montant faux.
+        /// </summary>
+        private static void EcrireRemise(IBODocumentVenteLigne3 ligneDoc, double valeur, int type)
+        {
+            RemiseType attendu = type == 1 ? RemiseType.RemiseTypePourcent
+                : type == 2 ? RemiseType.RemiseTypeUnite
+                : RemiseType.RemiseTypeMontant;
+
+            IRemise2 remises = ligneDoc.Remise;
+            remises.FromString(valeur.ToString("0.####", CultureInfo.CurrentCulture) + "%");
+            IRemiseElem2 element = remises.Remise[1];
+            element.REM_Type = attendu;
+            element.REM_Valeur = valeur;
+            remises.Remise[1] = element;
+            ligneDoc.Remise = remises;
+
+            IRemiseElem2 relue = ligneDoc.Remise.Remise[1];
+            if (relue == null || relue.REM_Type != attendu || Math.Abs(relue.REM_Valeur - valeur) > 0.000001)
+                throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                    "Remise de la ligne {0} non appliquée comme demandé (valeur {1}, type {2}) : Sage a gardé {3}.",
+                    ligneDoc.Article != null ? ligneDoc.Article.AR_Ref : "?", valeur, type,
+                    relue == null ? "aucune remise" : relue.REM_Valeur + " de type " + (int)relue.REM_Type));
         }
 
         /// <summary>Écrit une propriété par son nom (IDispatch) ; false si les Objets Métiers installés ne l'exposent pas.</summary>
