@@ -9,7 +9,7 @@ namespace FlorenceDore.Connecteur.Import
     /// <summary>
     /// Onglet « Client Lieu Livraison » → lieux de livraison. Clé : CT_Num + LI_Intitule.
     /// LI_No est attribué par Sage ; N_Expedition et N_Condition prennent la valeur par défaut de Sage ;
-    /// LI_Commentaire n'est pas exposé par les Objets Métiers.
+    /// LI_Commentaire est écrit (IBOClientLivraison3.LI_Commentaire ; il était à tort noté « non exposé » avant le 01/12/2026).
     /// </summary>
     public sealed class LieuLivraisonImport : IImportOnglet
     {
@@ -63,6 +63,7 @@ namespace FlorenceDore.Connecteur.Import
             {
                 lieu.LI_Intitule = intitule;
                 lieu.LI_Contact = ligne.TexteOuVide("LI_Contact");
+                lieu.LI_Commentaire = ligne.TexteOuVide("LI_Commentaire");
                 lieu.Adresse.Adresse = ligne.TexteOuVide("LI_Adresse");
                 lieu.Adresse.Complement = ligne.TexteOuVide("LI_Complement");
                 lieu.Adresse.CodePostal = ligne.TexteOuVide("LI_CodePostal");

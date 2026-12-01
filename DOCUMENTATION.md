@@ -260,7 +260,7 @@ La recherche d'un contact existant compare nom et prénom sans tenir compte des 
 | N_Expedition, N_Condition | entiers | — | Défaut Sage |
 | LI_Principal | 0 ou 1 | client.LivraisonPrincipal | 1 = lieu principal (voir § 4.6) |
 | LI_Telephone, LI_Telecopie, LI_EMail | textes | Telecom.* | Écrits |
-| LI_Commentaire | texte 69 | — | Non importé (non exposé par les Objets Métiers) |
+| LI_Commentaire | texte 69 | LI_Commentaire | Écrit (vide = commentaire effacé). Noté à tort « non exposé par les Objets Métiers » jusqu'au 01/12/2026 : la propriété existe sur IBOClientLivraison3 |
 
 ### 5.6 F_DOCENTETE + F_DOC_LIGNES VENTES → bon de livraison `IBODocumentVente3` (processus `IPMDocument`)
 
@@ -319,7 +319,7 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 ### 6.1 Export des factures comptabilisées
 
 - **Quoi** : factures de vente comptabilisées (DO_Type = 7), avoirs compris (DO_Provenance 1 ou 2), lues en **SQL lecture seule** (les Objets Métiers n'exposent pas DO_EStatut pour les ventes).
-- **Fichier** : `DossierSortie\FLORENCE_DORE_EXPORT_FACTURES_<aaaaMMjj_HHmmss>.xlsx` (copie dans `DossierHistorique\Retours`), même structure que l'aller : onglet `F_DOCENTETE` (32 colonnes, DO_Piece = n° de facture Sage, DO_EStatut, totaux, montant réglé…) et onglet `F_DOC_LIGNES VENTES` (13 colonnes). Deux colonnes ajoutées **en fin d'onglet**, à faire valider par Flowork : `DO_DateEcheance` (plus proche échéance non réglée, F_DOCREGL) et `DL_PieceBL` (n° du BL Flowork d'origine de la ligne : une facture peut regrouper plusieurs BL). Une colonne absente de la base (selon la version de Sage) est exportée vide.
+- **Fichier** : `DossierSortie\FLORENCE_DORE_EXPORT_FACTURES_<aaaaMMjj_HHmmss>.xlsx` (copie dans `DossierHistorique\Retours`), même structure que l'aller : onglet `F_DOCENTETE` (32 colonnes, DO_Piece = n° de facture Sage, DO_EStatut, totaux, montant réglé…) et onglet `F_DOC_LIGNES VENTES` (13 colonnes). **Exactement les colonnes de l'import, sans colonne ajoutée** (décision du 01/12/2026 : `DO_DateEcheance` et `DL_PieceBL`, ajoutées au départ, ont été retirées ; le lien entre la facture Sage et le document Flowork se fait par `DO_Ref`). L'échéance (plus proche échéance non réglée, F_DOCREGL) reste lue pour décider d'un renvoi. Une colonne absente de la base (selon la version de Sage) est exportée vide.
 - **Formats** : une date vide de Sage (stockée au 01/01/1753, affichée 31/12/1752) est exportée **vide** (ex. DO_DebutPeriod / DO_FinPeriod) ; DO_Heure, stockée « 000HHMMSS » par Sage, est exportée « HH:mm:ss », comme dans le fichier retour de l'import (corrigé après le premier export réel du 30/11/2026, facture FA202611004).
 - **Incrémental** : chaque facture est envoyée une fois, puis renvoyée quand change son statut de facture électronique, son montant réglé, son total ou son échéance. L'état est gardé dans `DossierHistorique\Etat\export_factures.json` (non effacé par « Vider l'historique »). La case « Renvoyer toutes les factures » (vue Exports) ignore cet état.
 - **Quand** : bouton **Générer l'export** (vue Exports), ou `FlorenceDore.Connecteur.exe --export-factures`, ou automatiquement : le passage du Planificateur qui fait l'import exporte aussi quand c'est l'heure (`ExportToutesLesHeures` > 0 : toutes les N heures ; sinon une fois par jour à partir de `ExportHeure`). Rien d'automatique si l'automatisation est désactivée.
@@ -568,7 +568,6 @@ Non testé ici, faute de base Sage ouverte par les Objets Métiers sur ce poste 
 ### 11.3 Limites connues
 
 - LI_No et CT_No ne sont pas exposés par les Objets Métiers : sans connexion SQL configurée (ou si elle échoue), ils ne sont pas renvoyés ; les lignes restent OK et l'onglet porte un avertissement (journal, détail de l'exécution).
-- LI_Commentaire n'est pas importé.
 - Les ID Flowork en double (23 dans la base de 768) ne sont pas détectés : chaque client reçoit l'ID envoyé.
 - La simulation ne contrôle pas ce qui dépend de Sage (familles, comptes, pays, clients existants) ; pour les documents de vente, elle contrôle clients, articles, lieux et doublons si la lecture SQL est configurée.
 - **Dates de période des documents (DO_DebutPeriod / DO_FinPeriod)** : présentes dans la base SQL V12 mais **absentes de l'interop Objets Métiers V12.0** du poste de développement (vérifié par réflexion le 27/11/2026, comme DO_EStatut). Le connecteur tente de les écrire par nom ; si les Objets Métiers du serveur ne les exposent pas, le BL est créé sans elles, avec une remarque. C'est l'un des trois champs transmis dans la facture électronique : **décision à prendre par Altaïs** (mise à jour des Objets Métiers, écriture SQL contrôlée, ou saisie manuelle).

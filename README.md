@@ -90,11 +90,11 @@ Déroulé :
    sinon renseigner `CategorieComptaVente`.
 6. **Pays** : CT_Pays doit correspondre à un intitulé de la table des pays Sage (contrôle sans tenir compte des majuscules).
 7. **LI_No et CT_No** : non exposés par les Objets Métiers, ils sont lus en SQL (lecture seule) et renvoyés dans le fichier retour. Renseigner la connexion SQL dans Paramètres > Connexion SQL, puis **Tester la connexion SQL**.
-   LI_Commentaire n'est pas importé ; N_Expedition et N_Condition prennent la valeur par défaut de Sage.
+   LI_Commentaire est importé ; N_Expedition et N_Condition prennent la valeur par défaut de Sage.
 8. **Unité de vente et nature d'article** : valeurs par défaut de Sage (héritées de la famille).
 9. **Documents de vente** : créer les informations libres de document « Donneur Ordre 1 », « Donneur Ordre 2 »,
    « Email Donneur Ordre » ; importer le fichier `… + BL TEST 27-11-2026.xlsx` sur une copie de la base de test :
    18 BL « À facturer » attendus, 3 rejets ; relancer : 18 « Déjà importé ». Vérifier dans les remarques si les dates
    de période ont été écrites.
 10. **Export des factures** : transformer deux BL en une facture, la comptabiliser, puis **Générer l'export** :
-   la facture doit sortir avec ses deux DL_PieceBL, son DO_EStatut et son échéance.
+   la facture doit sortir avec son DO_Ref, son DO_EStatut et ses totaux (mêmes colonnes que l'import).

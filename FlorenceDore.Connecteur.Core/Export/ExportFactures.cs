@@ -30,17 +30,17 @@ namespace FlorenceDore.Connecteur.Export
     /// <summary>
     /// Export vers Flowork des factures comptabilisées (DO_Type = 7, avoirs compris), lues en SQL lecture seule :
     /// les Objets Métiers n'exposent pas le statut de facture électronique (DO_EStatut) des ventes.
-    /// Fichier à la même structure que l'aller (F_DOCENTETE, F_DOC_LIGNES VENTES), avec deux colonnes ajoutées en
-    /// fin d'onglet, à faire valider par Flowork : DO_DateEcheance (entêtes) et DL_PieceBL (lignes, n° du BL Flowork
-    /// d'origine). Incrémental : une facture est envoyée une fois, puis à chaque changement de sa signature.
+    /// Fichier aux mêmes onglets et aux mêmes colonnes que l'aller (F_DOCENTETE, F_DOC_LIGNES VENTES), sans colonne
+    /// ajoutée (décision du 01/12/2026 : DO_DateEcheance et DL_PieceBL retirées ; lien avec Flowork par DO_Ref).
+    /// Incrémental : une facture est envoyée une fois, puis à chaque changement de sa signature.
     /// </summary>
     public sealed class ExportFactures
     {
         public const string Libelle = "Export des factures";
 
-        /// <summary>Colonne ajoutée à l'onglet des entêtes : plus proche échéance non réglée (F_DOCREGL).</summary>
+        /// <summary>Plus proche échéance non réglée (F_DOCREGL) : lue pour la signature, non écrite dans le fichier.</summary>
         public const string ColonneEcheance = "DO_DateEcheance";
-        /// <summary>Colonne ajoutée à l'onglet des lignes : n° du bon de livraison d'origine (rapprochement Flowork).</summary>
+        /// <summary>N° du bon de livraison d'origine : lu, non écrit dans le fichier depuis le 01/12/2026.</summary>
         public const string ColonnePieceBL = "DL_PieceBL";
 
         private readonly Parametres _p;
@@ -250,10 +250,12 @@ namespace FlorenceDore.Connecteur.Export
         {
             using (var classeur = new XLWorkbook())
             {
+                // Exactement les colonnes de l'import (décision du 01/12/2026 : pas de colonne ajoutée ; le lien avec
+                // Flowork se fait par DO_Ref). DO_DateEcheance reste lue pour la signature (renvoi si l'échéance change).
                 Remplir(classeur.AddWorksheet(Onglets.DocumentsVente),
-                    DocumentVenteImport.ChampsEntete.Select(c => c.Nom).Concat(new[] { ColonneEcheance }).ToList(), entetes);
+                    DocumentVenteImport.ChampsEntete.Select(c => c.Nom).ToList(), entetes);
                 Remplir(classeur.AddWorksheet(Onglets.LignesVente),
-                    DocumentVenteImport.ChampsLignes.Select(c => c.Nom).Concat(new[] { ColonnePieceBL }).ToList(), lignes);
+                    DocumentVenteImport.ChampsLignes.Select(c => c.Nom).ToList(), lignes);
                 classeur.SaveAs(fichier);
             }
         }
