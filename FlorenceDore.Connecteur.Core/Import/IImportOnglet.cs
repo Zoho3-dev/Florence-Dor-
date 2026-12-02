@@ -36,4 +36,14 @@ namespace FlorenceDore.Connecteur.Import
         /// <summary>Message d'avertissement, ou null si tout est en place. Appelé une fois, après l'import des lignes.</summary>
         string Avertissement(SageConnexion sage);
     }
+
+    /// <summary>
+    /// Onglet qui peut laisser une remarque non bloquante sur la ligne qu'il vient d'importer (colonne REMARQUE du
+    /// fichier retour), par exemple un champ que les Objets Métiers installés n'exposent pas.
+    /// </summary>
+    public interface IRemarqueImport
+    {
+        /// <summary>Remarque de la dernière ligne importée, ou null. Lue juste après <see cref="IImportOnglet.Importer"/>.</summary>
+        string DerniereRemarque { get; }
+    }
 }

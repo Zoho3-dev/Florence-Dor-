@@ -12,7 +12,7 @@ namespace FlorenceDore.Connecteur.Import
         public const string Clients = "F_COMPTETCLIENTS";
         public const string Contacts = "F_CONTACT CLIENT";
         public const string LieuxLivraison = "Client Lieu Livraison";
-        /// <summary>Palier 2 : entêtes des documents de vente, importés en bons de livraison (avec l'onglet des lignes).</summary>
+        /// <summary>Palier 2 : entêtes des documents de vente, importés en bons de livraison (3) ou factures (6), avec l'onglet des lignes.</summary>
         public const string DocumentsVente = "F_DOCENTETE";
         /// <summary>Palier 2 : lignes des documents de vente (même DO_Piece que l'entête).</summary>
         public const string LignesVente = "F_DOC_LIGNES VENTES";

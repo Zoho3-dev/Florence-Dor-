@@ -117,7 +117,7 @@ namespace FlorenceDore.Connecteur.App
                     "Articles, prix de vente, code taxe et compte de vente.",
                     Onglets.Articles),
                 CreerCarte(cardTheme, ImportKind.DocumentsVente, Teal,
-                    "Entêtes et lignes, importés en bons de livraison « À facturer ».",
+                    "Entêtes et lignes : bons de livraison (type 3) et factures (type 6).",
                     Onglets.DocumentsVente + " + " + Onglets.LignesVente)
             };
 

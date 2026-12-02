@@ -33,6 +33,14 @@ namespace FlorenceDore.Connecteur.Import
             return new ChampSpec { Nom = nom, Type = TypeChamp.Entier, Obligatoire = obligatoire, ValeursAutorisees = valeursAutorisees };
         }
 
+        /// <summary>Entier en colonne facultative de fin (voir <see cref="Facultative"/>).</summary>
+        public static ChampSpec EntierFacultatif(string nom, bool obligatoire, params int[] valeursAutorisees)
+        {
+            ChampSpec champ = Entier(nom, obligatoire, valeursAutorisees);
+            champ.Facultative = true;
+            return champ;
+        }
+
         public static ChampSpec Decimal(string nom, bool obligatoire = false)
         {
             return new ChampSpec { Nom = nom, Type = TypeChamp.Decimal, Obligatoire = obligatoire, ValeursAutorisees = new int[0] };

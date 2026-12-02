@@ -27,8 +27,10 @@ namespace FlorenceDore.Connecteur.Import
                 switch (champ.Type)
                 {
                     case TypeChamp.Texte:
+                        // Jamais tronqué (réunion du 01/12/2026) : la valeur trop longue n'est pas importée, le motif dit quoi raccourcir.
                         if (valeur.Length > champ.LongueurMax)
-                            erreurs.Add(string.Format("{0} : {1} caractères (max {2})", champ.Nom, valeur.Length, champ.LongueurMax));
+                            erreurs.Add(string.Format("{0} : {1} caractères pour {2} maximum dans Sage (valeur non tronquée, à raccourcir dans Flowork)",
+                                champ.Nom, valeur.Length, champ.LongueurMax));
                         break;
 
                     case TypeChamp.Entier:

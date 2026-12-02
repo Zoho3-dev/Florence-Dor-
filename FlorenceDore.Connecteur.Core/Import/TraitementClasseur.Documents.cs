@@ -11,8 +11,9 @@ namespace FlorenceDore.Connecteur.Import
 {
     /// <summary>
     /// Traitement des documents de vente (palier 2) : les deux onglets F_DOCENTETE et F_DOC_LIGNES VENTES sont lus
-    /// ensemble, regroupés par DO_Piece, contrôlés, puis chaque document est créé en bon de livraison d'un bloc
-    /// (<see cref="DocumentVenteImport.Creer"/>) ou rejeté en entier : son entête et toutes ses lignes portent le motif.
+    /// ensemble, regroupés par DO_Piece, contrôlés, puis chaque document est créé d'un bloc, en bon de livraison
+    /// (DO_Type 3) ou en facture (DO_Type 6) (<see cref="DocumentVenteImport.Creer"/>), ou rejeté en entier : son entête
+    /// et toutes ses lignes portent le motif. Un document déjà présent dans Sage n'est jamais réimporté ni modifié.
     /// </summary>
     public sealed partial class TraitementClasseur
     {
@@ -154,7 +155,7 @@ namespace FlorenceDore.Connecteur.Import
             int dejaImportes = documents.Count(d => d.Valide && d.DejaImporte != null);
             _journal.Ecrire(string.Format("[{0}] {1} document(s) : {2} {3}, {4} déjà importé(s) (ignorés), {5} rejeté(s) ; {6} ligne(s) d'entête, {7} ligne(s) d'articles.",
                 DocumentVenteImport.Libelle, documents.Count, simulation ? documents.Count(d => d.Valide && d.DejaImporte == null) : crees.Count,
-                simulation ? "valide(s)" : "BL créé(s)", dejaImportes, documents.Count(d => !d.Valide), entetes.Count, lignes.Count));
+                simulation ? "valide(s)" : "créé(s) dans Sage", dejaImportes, documents.Count(d => !d.Valide), entetes.Count, lignes.Count));
             SignalerDocuments(progression, total, total, resEntetes);
             return resultats;
         }
@@ -241,6 +242,10 @@ namespace FlorenceDore.Connecteur.Import
                     string client = ligne.Ligne.Texte("CT_Num");
                     if (tiers != null && client != null && !string.Equals(tiers, client, StringComparison.OrdinalIgnoreCase))
                         ligne.Erreurs.Add("CT_Num " + client + " différent du client de l'entête (" + tiers + ")");
+                    int? typeEntete = document.Entete.Ligne.Entier("DO_Type");
+                    int? typeLigne = ligne.Ligne.Entier("DO_Type");
+                    if (typeEntete.HasValue && typeLigne.HasValue && typeEntete.Value != typeLigne.Value)
+                        ligne.Erreurs.Add("DO_Type " + typeLigne + " différent du type de l'entête (" + typeEntete + ")");
                     continue;
                 }
                 if (!orphelines.TryGetValue(piece, out document))
@@ -261,7 +266,7 @@ namespace FlorenceDore.Connecteur.Import
 
         /// <summary>
         /// Lecture SQL (seule) des numéros de pièce connus et des lieux de livraison. Sans SQL, l'anti-doublon se limite
-        /// aux BL présents (Objets Métiers) et un LI_No renseigné ne peut pas être résolu : avertissement.
+        /// aux documents présents du même type (Objets Métiers) et un LI_No renseigné ne peut pas être résolu : avertissement.
         /// </summary>
         private DocumentVenteImport.ContexteSql ChargerContexteSql(ResultatOnglet resEntetes, bool simulation)
         {
@@ -269,7 +274,7 @@ namespace FlorenceDore.Connecteur.Import
             {
                 AvertirDocuments(resEntetes, simulation
                     ? "Lecture SQL de Sage non configurée : contrôles d'existence (clients, articles, doublons) non faits en simulation."
-                    : "Lecture SQL de Sage non configurée : anti-doublon limité aux BL encore présents, LI_No non résolus.");
+                    : "Lecture SQL de Sage non configurée : anti-doublon limité aux documents encore présents (même type), LI_No non résolus.");
                 return null;
             }
             try
@@ -410,7 +415,8 @@ namespace FlorenceDore.Connecteur.Import
         private static void ValiderDocument(Document document, ResultatOnglet resEntetes, ResultatOnglet resLignes,
                                             int statutEntetes, int statutLignes, DocumentVenteImport.BonCree cree, bool simulation)
         {
-            string remarque = simulation ? "Simulation : document valide" : "BL créé au statut « À facturer »";
+            string remarque = simulation ? "Simulation : document valide"
+                : cree != null && !string.IsNullOrEmpty(cree.Description) ? cree.Description : "Document créé dans Sage";
             if (document.Remarques.Count > 0) remarque += " — " + string.Join(" ; ", document.Remarques);
             string statut = simulation ? StatutLigne.Valide : StatutLigne.Cree;
 
@@ -449,7 +455,7 @@ namespace FlorenceDore.Connecteur.Import
             else ligne.Cell(colonne).Value = Convert.ToString(valeur, CultureInfo.InvariantCulture);
         }
 
-        /// <summary>LI_No réellement porté par chaque BL créé (lu en SQL), renvoyé à Flowork dans la colonne LI_No.</summary>
+        /// <summary>LI_No réellement porté par chaque document créé (BL ou facture, lu en SQL), renvoyé à Flowork dans la colonne LI_No.</summary>
         private void CompleterLieuxDesBons(IXLWorksheet ongletEntetes, List<Document> crees, ResultatOnglet resEntetes)
         {
             if (!_p.SqlConfiguree) return;

@@ -9,9 +9,14 @@ Documentation technique complète (règles, correspondance des champs, messages 
 Familles clients : importées dans la table F_FAMILLE de Sage (type Détail), comme le prévoit le dictionnaire.
 
 Palier 2 (développé le 27/11/2026, à recetter sur la base de test) :
-- **documents de vente** (onglets F_DOCENTETE + F_DOC_LIGNES VENTES) importés en **bons de livraison « À facturer »**, un document entier ou rien, anti-doublon sur DO_Piece ;
-- **export des factures comptabilisées** (et avoirs) vers Flowork, avec leur statut de facture électronique, lu en SQL lecture seule.
+- **documents de vente** (onglets F_DOCENTETE + F_DOC_LIGNES VENTES) importés en **bons de livraison (DO_Type 3) ou en factures (DO_Type 6)**, jamais 7, au statut DO_Statut du fichier, un document entier ou rien, anti-doublon sur DO_Piece ;
+- **export des factures (6) et factures comptabilisées (7)** des 90 derniers jours (et avoirs) vers Flowork, toutes renvoyées à chaque export, avec leur statut de facture électronique, lu en SQL lecture seule.
 Cahier de développement : `PROMPT_DEV_BL_FACTURES.md`. Point bloquant possible : dates de période non exposées par les Objets Métiers V12 (DOCUMENTATION.md § 11.3).
+
+Corrections suite à la réunion du 01/12/2026 (développées le 02/12/2026, à recetter sur FLORENCE_DORE du serveur V12c de test) :
+infos libres clients 2 à 4 et document 4, champs de facture électronique des clients, catégorie France / CEE / Export (N_CatTarif),
+TVA déterminée par Sage (0 % accepté), aucune troncature (rejet explicite), export 6 + 7 sur 90 jours, mention « Altaïs – Tout pour la gestion »,
+carte Automatisation retirée (tâche planifiée à définir plus tard). Détail : DOCUMENTATION.md, encadré en tête.
 
 ## Solution
 
@@ -49,14 +54,15 @@ Console (Planificateur de tâches, toutes les `IntervalleImportMinutes` minutes)
 ```
 FlorenceDore.Connecteur.exe                     import réel, puis export des factures s'il est dû
 FlorenceDore.Connecteur.exe --simulation        contrôles + fichier retour, rien n'est écrit dans Sage
-FlorenceDore.Connecteur.exe --export-factures   export des factures comptabilisées, tout de suite
+FlorenceDore.Connecteur.exe --export-factures   export des factures 6 et 7 des 90 derniers jours, tout de suite
 ```
 
 Déroulé :
 1. Lecture de `DossierEntree\NomFichier` (un onglet par table, en-têtes = noms SQL du dictionnaire).
 2. Onglets traités dans l'ordre : F_FAMILLE_CLIENTS, F_COMPTETCLIENTS, F_CONTACT CLIENT, Client Lieu Livraison,
-   F_FAMILLE_ARTICLES, F_ARTICLE, puis F_DOCENTETE + F_DOC_LIGNES VENTES (documents de vente, en bons de livraison).
+   F_FAMILLE_ARTICLES, F_ARTICLE, puis F_DOCENTETE + F_DOC_LIGNES VENTES (documents de vente : BL type 3 ou facture type 6).
 3. Chaque ligne est contrôlée (obligatoire, longueur, type, valeurs autorisées), puis créée ou mise à jour dans Sage.
+   Une valeur trop longue n'est jamais tronquée : la ligne est rejetée avec un motif explicite.
    Une cellule vide efface la donnée existante (« on écrase »).
 4. Un client dont le compte payeur n'existe pas encore est retenté à la fin de l'onglet.
 5. Fichier retour : le classeur reçu + colonnes STATUT (OK / REJET / DEJA IMPORTE pour un document déjà dans Sage) et REMARQUE ;

@@ -3,7 +3,7 @@
  * Fichier : UI/Forms/MainForm.Export.cs (partial)
  * Rôle : Vue « Exports » de la fenêtre principale (Sage → Flowork).
  * Responsabilité : Carte du fichier de retour (généré par chaque import), carte de l'export
- *   des factures comptabilisées (lancement manuel, fréquence automatique, dernier export) et historique des fichiers
+ *   des factures 6 et 7 (lancement manuel, période réexportée, dernier export) et historique des fichiers
  *   renvoyés à Flowork, retours d'import et exports de factures (ouvrir, redéposer dans le dossier d'export, supprimer).
  * Utilité : Suivre ce qui est renvoyé à Flowork et redéposer un retour si besoin.
  * Interactions : ImportHistoryStore (traitements du moteur), HistoryRowBuilder, Card, FlatButton,
@@ -125,9 +125,9 @@ namespace FlorenceDore.Connecteur.App
         ouvrir);
     }
 
-    // ─── Factures comptabilisées ───────────────────────────────────────────
+    // ─── Factures (6) et factures comptabilisées (7) ───────────────────────
 
-    private TextBox _facturesFrequence;
+    private TextBox _facturesPeriode;
     private TextBox _facturesDernier;
     private Label _facturesDernierHint;
     private CheckBox _facturesTout;
@@ -148,19 +148,19 @@ namespace FlorenceDore.Connecteur.App
       };
       _facturesBouton.Clicked += async (_, _) => await RunExportFacturesAsync();
 
-      _facturesFrequence = MakeExportTextBox();
-      _facturesFrequence.ReadOnly = true;
+      _facturesPeriode = MakeExportTextBox();
+      _facturesPeriode.ReadOnly = true;
       _facturesDernier = MakeExportTextBox();
       _facturesDernier.ReadOnly = true;
 
       Panel body = BuildExportTwoColumns(
-        "Fréquence automatique", "Réglée dans les paramètres.", WrapBorderedInput(_facturesFrequence),
+        "Période exportée", "Renvoyée en entier à chaque export.", WrapBorderedInput(_facturesPeriode),
         "Dernier export des factures", "", WrapBorderedInput(_facturesDernier), out _facturesDernierHint);
 
-      // Par défaut, seules les factures nouvelles ou modifiées (statut RFE, règlement, total, échéance) partent.
+      // Par défaut, toutes les factures 6 et 7 de la période (90 jours) partent, déjà envoyées ou non.
       _facturesTout = new CheckBox
       {
-        Text = "Renvoyer toutes les factures comptabilisées (ignorer les envois précédents)",
+        Text = $"Exporter toutes les factures, sans limite de {_parametres.JoursExportFacturesEffectif} jours",
         Font = new Font("Segoe UI", 8.5F),
         ForeColor = TextMuted,
         BackColor = BgWhite,
@@ -173,22 +173,20 @@ namespace FlorenceDore.Connecteur.App
       MajCarteFactures();
 
       return BuildExportCard(
-        "", Teal, "Factures et avoirs comptabilisés",
-        "Factures et avoirs comptabilisés (type 7), avec leur statut de facture électronique, déposés pour Flowork.",
+        "", Teal, "Factures et factures comptabilisées",
+        "Factures (type 6) et factures comptabilisées (type 7), avoirs compris, avec leur statut de facture électronique.",
         body,
-        "Contenu :", new[] { "DO_EStatut", "DL_PieceBL", "Échéance" }, false,
+        "Contenu :", new[] { "DO_Type 6 et 7", "DO_EStatut", "DO_MontantRegle" }, false,
         _facturesBouton);
     }
 
-    /// <summary>Fréquence et date du dernier export, lues dans les paramètres et l'état de l'export.</summary>
+    /// <summary>Période exportée (paramètre, 90 jours par défaut) et date du dernier export (état de l'export).</summary>
     private void MajCarteFactures()
     {
-      if (_facturesFrequence == null) return;
-      _facturesFrequence.Text = !_parametres.ExportAutomatique
-        ? "Désactivée (export manuel)"
-        : _parametres.ExportToutesLesHeures > 0
-          ? $"Toutes les {_parametres.ExportToutesLesHeures} heures"
-          : $"Tous les jours à partir de {_parametres.ExportHeure}";
+      if (_facturesPeriode == null) return;
+      _facturesPeriode.Text = $"{_parametres.JoursExportFacturesEffectif} derniers jours (date de facture)";
+      if (_facturesTout != null)
+        _facturesTout.Text = $"Exporter toutes les factures, sans limite de {_parametres.JoursExportFacturesEffectif} jours";
       DateTime? dernier = SafeExecution.Ignore(() => ExportFactures.LireEtat(_parametres).DernierExport,
         fallback: null, context: "LireEtatExport");
       _facturesDernier.Text = dernier.HasValue ? dernier.Value.ToString("dd/MM/yyyy HH:mm") : "Aucun export pour l'instant";
@@ -212,7 +210,7 @@ namespace FlorenceDore.Connecteur.App
       _facturesBouton.Enabled = false;
       _facturesBouton.Text = "Export en cours…";
       statusLabel.Text = "Export des factures en cours…";
-      AppendLog("Début export des factures" + (tout ? " (toutes les factures)" : ""), TextDark);
+      AppendLog("Début export des factures" + (tout ? " (toutes dates)" : $" ({_parametres.JoursExportFacturesEffectif} derniers jours)"), TextDark);
 
       EntreeHistorique entree = null;
       try
@@ -242,7 +240,7 @@ namespace FlorenceDore.Connecteur.App
       RefreshExportHistory();
       MessageBox.Show(this,
         entree.Message + (string.IsNullOrEmpty(entree.FichierRetourSortie) ? "" : "\n\nFichier : " + entree.FichierRetourSortie),
-        "Factures et avoirs comptabilisés", MessageBoxButtons.OK, erreur ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        "Export des factures", MessageBoxButtons.OK, erreur ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
     }
 
     // ─── Carte générique (en-tête / corps / pied à puces) ──────────────────

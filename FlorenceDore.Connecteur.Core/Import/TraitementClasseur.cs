@@ -57,7 +57,7 @@ namespace FlorenceDore.Connecteur.Import
             return new IImportOnglet[]
             {
                 new FamilleClientImport(p.StatistiqueFamilleClientEffective),
-                new ClientImport(p.InfoLibreIdFlowork, p.StatistiqueFamilleClientEffective),
+                new ClientImport(p.InfoLibreIdFlowork, p.InfosLibresClientEffectives, p.StatistiqueFamilleClientEffective),
                 new ContactImport(),
                 new LieuLivraisonImport(),
                 new FamilleArticleImport(),
@@ -245,7 +245,7 @@ namespace FlorenceDore.Connecteur.Import
                     try
                     {
                         bool cree = import.Importer(ligne, sage);
-                        Valider(resultat, ligneXl, ligne, cree, colonneStatut, colonneDateMaj, dateTraitement);
+                        Valider(resultat, ligneXl, ligne, cree, colonneStatut, colonneDateMaj, dateTraitement, RemarqueImport(import));
                     }
                     catch (DependanceAbsenteException)
                     {
@@ -264,7 +264,7 @@ namespace FlorenceDore.Connecteur.Import
                 try
                 {
                     bool cree = import.Importer(element.Value, sage);
-                    Valider(resultat, element.Key, element.Value, cree, colonneStatut, colonneDateMaj, dateTraitement);
+                    Valider(resultat, element.Key, element.Value, cree, colonneStatut, colonneDateMaj, dateTraitement, RemarqueImport(import));
                 }
                 catch (Exception ex)
                 {
@@ -385,10 +385,17 @@ namespace FlorenceDore.Connecteur.Import
             return valeurs.TryGetValue(champ, out valeur) ? valeur : string.Empty;
         }
 
-        private static void Valider(ResultatOnglet resultat, IXLRow ligneXl, LigneExcel ligne, bool cree,
-                                    int colonneStatut, int colonneDateMaj, DateTime dateTraitement)
+        /// <summary>Remarque non bloquante laissée par l'import sur la ligne qu'il vient de traiter (vide sinon).</summary>
+        private static string RemarqueImport(IImportOnglet import)
         {
-            FichierRetour.Ecrire(ligneXl, colonneStatut, FichierRetour.Ok, string.Empty);
+            var remarque = import as IRemarqueImport;
+            return remarque == null ? string.Empty : remarque.DerniereRemarque ?? string.Empty;
+        }
+
+        private static void Valider(ResultatOnglet resultat, IXLRow ligneXl, LigneExcel ligne, bool cree,
+                                    int colonneStatut, int colonneDateMaj, DateTime dateTraitement, string remarque)
+        {
+            FichierRetour.Ecrire(ligneXl, colonneStatut, FichierRetour.Ok, remarque);
             if (colonneDateMaj > 0) FichierRetour.EcrireDate(ligneXl, colonneDateMaj, dateTraitement);
             resultat.Ok++;
             if (cree) resultat.Creations++;
@@ -398,7 +405,7 @@ namespace FlorenceDore.Connecteur.Import
                 Ligne = ligne.Numero,
                 Statut = cree ? StatutLigne.Cree : StatutLigne.MisAJour,
                 Valeurs = ligne.Valeurs(),
-                Remarque = string.Empty
+                Remarque = remarque
             });
         }
 

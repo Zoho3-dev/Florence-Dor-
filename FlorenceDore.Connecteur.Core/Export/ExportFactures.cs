@@ -13,32 +13,31 @@ using FlorenceDore.Connecteur.Sage;
 
 namespace FlorenceDore.Connecteur.Export
 {
-    /// <summary>Ce qui a déjà été envoyé à Flowork : une signature par facture, et l'heure du dernier export.</summary>
+    /// <summary>
+    /// Heure du dernier export (utilisée par la console pour savoir si l'export automatique est dû). Les signatures
+    /// de l'ancien export incrémental ne sont plus lues (réunion du 01/12/2026 : tout est renvoyé à chaque export).
+    /// </summary>
     [DataContract]
     public sealed class EtatExportFactures
     {
         [DataMember] public DateTime? DernierExport { get; set; }
-        /// <summary>DO_Piece → signature (statut de facture électronique, montant réglé, total, échéance).</summary>
-        [DataMember] public Dictionary<string, string> Signatures { get; set; }
-
-        public EtatExportFactures()
-        {
-            Signatures = new Dictionary<string, string>();
-        }
     }
 
     /// <summary>
-    /// Export vers Flowork des factures comptabilisées (DO_Type = 7, avoirs compris), lues en SQL lecture seule :
-    /// les Objets Métiers n'exposent pas le statut de facture électronique (DO_EStatut) des ventes.
+    /// Export vers Flowork des factures de vente, lues en SQL lecture seule (les Objets Métiers n'exposent pas le
+    /// statut de facture électronique DO_EStatut des ventes) :
+    /// - DO_Type 6 (facture) et 7 (facture comptabilisée), avoirs compris ;
+    /// - toutes les factures datées des N derniers jours (paramètre JoursExportFactures, 90 par défaut), renvoyées à
+    ///   chaque export, qu'elles aient déjà été envoyées ou non (réunion du 01/12/2026) : Flowork reçoit toujours
+    ///   l'état à jour (statut, règlement, passage de 6 à 7) ; « sans limite de date » = toutes les factures de Sage.
     /// Fichier aux mêmes onglets et aux mêmes colonnes que l'aller (F_DOCENTETE, F_DOC_LIGNES VENTES), sans colonne
-    /// ajoutée (décision du 01/12/2026 : DO_DateEcheance et DL_PieceBL retirées ; lien avec Flowork par DO_Ref).
-    /// Incrémental : une facture est envoyée une fois, puis à chaque changement de sa signature.
+    /// ajoutée (DO_DateEcheance et DL_PieceBL retirées ; lien avec Flowork par DO_Ref).
     /// </summary>
     public sealed class ExportFactures
     {
         public const string Libelle = "Export des factures";
 
-        /// <summary>Plus proche échéance non réglée (F_DOCREGL) : lue pour la signature, non écrite dans le fichier.</summary>
+        /// <summary>Plus proche échéance non réglée (F_DOCREGL) : lue pour l'historique, non écrite dans le fichier.</summary>
         public const string ColonneEcheance = "DO_DateEcheance";
         /// <summary>N° du bon de livraison d'origine : lu, non écrit dans le fichier depuis le 01/12/2026.</summary>
         public const string ColonnePieceBL = "DL_PieceBL";
@@ -63,7 +62,7 @@ namespace FlorenceDore.Connecteur.Export
             }
             catch (Exception)
             {
-                // état illisible : on repart de zéro (toutes les factures seront renvoyées)
+                // état illisible : on repart de zéro (l'export automatique sera considéré comme dû)
             }
             return new EtatExportFactures();
         }
@@ -87,8 +86,8 @@ namespace FlorenceDore.Connecteur.Export
         }
 
         /// <param name="automatique">Lancé par le Planificateur de tâches (sinon manuel).</param>
-        /// <param name="toutReexporter">Ignore l'état : toutes les factures comptabilisées sont renvoyées.</param>
-        public EntreeHistorique Executer(bool automatique, bool toutReexporter)
+        /// <param name="sansLimiteDeDate">Toutes les factures (6 et 7) de Sage, au lieu des N derniers jours.</param>
+        public EntreeHistorique Executer(bool automatique, bool sansLimiteDeDate)
         {
             DateTime debut = DateTime.Now;
             var entree = new EntreeHistorique
@@ -108,69 +107,60 @@ namespace FlorenceDore.Connecteur.Export
                 if (!_p.SqlConfiguree)
                     throw new InvalidOperationException("Lecture SQL de Sage non configurée (Paramètres > Connexion SQL) : l'export des factures lit le statut de facture électronique en SQL.");
 
-                _journal.Ecrire(Libelle + (toutReexporter ? " (tout réexporter)" : string.Empty) + " — base " + _p.NomBase);
-                EtatExportFactures etat = toutReexporter ? new EtatExportFactures() : LireEtat(_p);
+                int jours = _p.JoursExportFacturesEffectif;
+                DateTime? depuis = sansLimiteDeDate ? (DateTime?)null : debut.Date.AddDays(-jours);
+                string periode = depuis.HasValue
+                    ? "du " + depuis.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + " à aujourd'hui (" + jours + " derniers jours)"
+                    : "de toutes dates (sans limite)";
+                _journal.Ecrire(Libelle + " — factures (6) et factures comptabilisées (7) " + periode + " — base " + _p.NomBase);
 
-                List<Dictionary<string, object>> entetes = LireEntetes();
-                var aEnvoyer = new List<Dictionary<string, object>>();
-                int nouvelles = 0, modifiees = 0;
-                var signatures = new Dictionary<string, string>(etat.Signatures, StringComparer.OrdinalIgnoreCase);
-                foreach (Dictionary<string, object> facture in entetes)
-                {
-                    string piece = Texte(facture["DO_Piece"]);
-                    string signature = Signature(facture);
-                    string precedente;
-                    if (signatures.TryGetValue(piece, out precedente) && precedente == signature) continue;
-                    if (precedente == null) nouvelles++; else modifiees++;
-                    signatures[piece] = signature;
-                    aEnvoyer.Add(facture);
-                }
+                List<Dictionary<string, object>> entetes = LireEntetes(depuis);
 
                 var resEntetes = new ResultatOnglet { Onglet = Onglets.DocumentsVente, Libelle = "Factures (entêtes)", Statut = StatutOnglet.Succes };
                 var resLignes = new ResultatOnglet { Onglet = Onglets.LignesVente, Libelle = "Factures (lignes)", Statut = StatutOnglet.Succes };
                 entree.Onglets.Add(resEntetes);
                 entree.Onglets.Add(resLignes);
 
-                if (aEnvoyer.Count == 0)
+                if (entetes.Count == 0)
                 {
-                    entree.Message = "Aucune facture nouvelle ou modifiée depuis le dernier export (" + entetes.Count + " facture(s) comptabilisée(s) dans Sage).";
+                    entree.Message = "Aucune facture " + periode + " dans Sage : aucun fichier produit.";
                     _journal.Ecrire(entree.Message);
                 }
                 else
                 {
-                    List<Dictionary<string, object>> lignes = LireLignes(new HashSet<string>(aEnvoyer.Select(f => Texte(f["DO_Piece"])), StringComparer.OrdinalIgnoreCase));
+                    List<Dictionary<string, object>> lignes = LireLignes(depuis, new HashSet<string>(entetes.Select(Cle), StringComparer.OrdinalIgnoreCase));
                     string nom = "FLORENCE_DORE_EXPORT_FACTURES_" + debut.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".xlsx";
                     entree.Fichier = nom;
                     entree.FichierRetour = _historique.CheminArchiveRetour(nom);
-                    Ecrire(entree.FichierRetour, aEnvoyer, lignes);
+                    Ecrire(entree.FichierRetour, entetes, lignes);
 
                     Directory.CreateDirectory(_p.DossierSortie);
                     entree.FichierRetourSortie = Path.Combine(_p.DossierSortie, nom);
                     File.Copy(entree.FichierRetour, entree.FichierRetourSortie, true);
 
-                    foreach (Dictionary<string, object> facture in aEnvoyer)
+                    int comptabilisees = 0;
+                    foreach (Dictionary<string, object> facture in entetes)
                     {
-                        string piece = Texte(facture["DO_Piece"]);
-                        bool nouvelle = !etat.Signatures.ContainsKey(piece);
+                        bool comptabilisee = TypeDocument(facture) == TypeFactureComptabilisee;
+                        if (comptabilisee) comptabilisees++;
                         resEntetes.Ok++;
-                        if (nouvelle) resEntetes.Creations++; else resEntetes.MisesAJour++;
+                        resEntetes.Creations++;
                         resEntetes.Lignes.Add(new LigneTraitee
                         {
                             Ligne = resEntetes.Ok + 1,
-                            Statut = nouvelle ? StatutLigne.Cree : StatutLigne.MisAJour,
+                            Statut = StatutLigne.Cree,
                             Valeurs = Resume(facture),
-                            Remarque = Avoir(facture) ? "Avoir" : string.Empty
+                            Remarque = (comptabilisee ? "Facture comptabilisée (7)" : "Facture (6)") + (Avoir(facture) ? " — avoir" : string.Empty)
                         });
                     }
                     resLignes.Ok = lignes.Count;
                     resLignes.Creations = lignes.Count;
-                    entree.Message = string.Format("{0} facture(s) envoyée(s) : {1} nouvelle(s), {2} modifiée(s) ; {3} ligne(s).", aEnvoyer.Count, nouvelles, modifiees, lignes.Count);
+                    entree.Message = string.Format("{0} facture(s) {1} envoyée(s) : {2} comptabilisée(s) (7), {3} non comptabilisée(s) (6) ; {4} ligne(s).",
+                        entetes.Count, periode, comptabilisees, entetes.Count - comptabilisees, lignes.Count);
                     _journal.Ecrire(entree.Message + " Fichier : " + entree.FichierRetourSortie);
                 }
 
-                etat.Signatures = signatures;
-                etat.DernierExport = debut;
-                Json.Ecrire(_p.FichierEtatExportFactures, etat);
+                Json.Ecrire(_p.FichierEtatExportFactures, new EtatExportFactures { DernierExport = debut });
                 entree.Statut = StatutTraitement.Succes;
             }
             catch (Exception ex)
@@ -186,20 +176,35 @@ namespace FlorenceDore.Connecteur.Export
         }
 
         /// <summary>
-        /// Entêtes des factures comptabilisées, aux colonnes de l'onglet F_DOCENTETE. Une colonne absente de la base
-        /// (champs de facture électronique selon la version de Sage) est renvoyée vide.
+        /// Entêtes des factures (6 et 7) datées à partir de <paramref name="depuis"/> (toutes si null), aux colonnes de
+        /// l'onglet F_DOCENTETE. Une colonne absente de la base (champs de facture électronique selon la version de
+        /// Sage) est renvoyée vide.
         /// </summary>
-        private List<Dictionary<string, object>> LireEntetes()
+        private List<Dictionary<string, object>> LireEntetes(DateTime? depuis)
         {
             return SageSql.Requete(_p, RequeteEntetes(SageSql.ColonnesTable(_p, "F_DOCENTETE"), SageSql.ColonnesTable(_p, "F_DOCREGL"),
-                                                      _p.InfosLibresDocumentEffectives, TypeFactureComptabilisee));
+                                                      _p.InfosLibresDocumentEffectives, TypesExportes, depuis));
         }
 
-        /// <summary>DO_Type des factures exportées : 7 = facture comptabilisée (avoirs compris).</summary>
+        /// <summary>DO_Type des factures exportées : 6 = facture, 7 = facture comptabilisée (avoirs compris).</summary>
+        private const int TypeFacture = 6;
         private const int TypeFactureComptabilisee = 7;
+        private static readonly int[] TypesExportes = { TypeFacture, TypeFactureComptabilisee };
 
-        /// <summary>Requête des entêtes d'un type de document de vente, selon les colonnes présentes dans la base.</summary>
-        internal static string RequeteEntetes(HashSet<string> colonnes, HashSet<string> reglements, string[] infosLibres, int typeDocument)
+        /// <summary>Filtre SQL des types de document (« IN (6, 7) »).</summary>
+        private static string FiltreTypes(int[] types)
+        {
+            return "IN (" + string.Join(", ", types.Select(t => t.ToString(CultureInfo.InvariantCulture))) + ")";
+        }
+
+        /// <summary>Date au format SQL Server non ambigu (aaaammjj), calculée par le connecteur (jamais saisie).</summary>
+        private static string DateSql(DateTime date)
+        {
+            return "'" + date.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "'";
+        }
+
+        /// <summary>Requête des entêtes des types de document de vente demandés, selon les colonnes présentes dans la base.</summary>
+        internal static string RequeteEntetes(HashSet<string> colonnes, HashSet<string> reglements, string[] infosLibres, int[] types, DateTime? depuis)
         {
             var select = new List<string>();
             foreach (ChampSpec champ in DocumentVenteImport.ChampsEntete)
@@ -221,20 +226,24 @@ namespace FlorenceDore.Connecteur.Export
                 : "NULL AS [" + ColonneEcheance + "]");
 
             return "SELECT " + string.Join(", ", select)
-                + " FROM F_DOCENTETE e WHERE e.DO_Domaine = 0 AND e.DO_Type = " + typeDocument.ToString(CultureInfo.InvariantCulture)
+                + " FROM F_DOCENTETE e WHERE e.DO_Domaine = 0 AND e.DO_Type " + FiltreTypes(types)
+                + (depuis.HasValue ? " AND e.DO_Date >= " + DateSql(depuis.Value) : string.Empty)
                 + " ORDER BY e.DO_Date, e.DO_Piece";
         }
 
-        /// <summary>Lignes des factures à envoyer, aux colonnes de l'onglet F_DOC_LIGNES VENTES, plus DL_PieceBL.</summary>
-        private List<Dictionary<string, object>> LireLignes(HashSet<string> pieces)
+        /// <summary>Lignes des factures envoyées (clé type|pièce), aux colonnes de l'onglet F_DOC_LIGNES VENTES, plus DL_PieceBL.</summary>
+        private List<Dictionary<string, object>> LireLignes(DateTime? depuis, HashSet<string> cles)
         {
-            return SageSql.Requete(_p, RequeteLignes(SageSql.ColonnesTable(_p, "F_DOCLIGNE"), TypeFactureComptabilisee))
-                .Where(l => pieces.Contains(Texte(l["DO_Piece"])))
+            return SageSql.Requete(_p, RequeteLignes(SageSql.ColonnesTable(_p, "F_DOCLIGNE"), TypesExportes, depuis))
+                .Where(l => cles.Contains(Cle(l)))
                 .ToList();
         }
 
-        /// <summary>Requête des lignes d'un type de document de vente, selon les colonnes présentes dans la base.</summary>
-        internal static string RequeteLignes(HashSet<string> colonnes, int typeDocument)
+        /// <summary>
+        /// Requête des lignes des types de document de vente demandés, selon les colonnes présentes dans la base ;
+        /// limitée aux documents dont l'entête est datée à partir de <paramref name="depuis"/> (si renseignée).
+        /// </summary>
+        internal static string RequeteLignes(HashSet<string> colonnes, int[] types, DateTime? depuis)
         {
             var select = DocumentVenteImport.ChampsLignes
                 .Select(c => colonnes.Contains(c.Nom) ? "l.[" + c.Nom + "] AS [" + c.Nom + "]" : "NULL AS [" + c.Nom + "]")
@@ -242,8 +251,24 @@ namespace FlorenceDore.Connecteur.Export
             select.Add(colonnes.Contains(ColonnePieceBL) ? "l.DL_PieceBL AS [" + ColonnePieceBL + "]" : "NULL AS [" + ColonnePieceBL + "]");
             string ordre = colonnes.Contains("DL_Ligne") ? "l.DO_Piece, l.DL_Ligne" : "l.DO_Piece";
             return "SELECT " + string.Join(", ", select)
-                + " FROM F_DOCLIGNE l WHERE l.DO_Domaine = 0 AND l.DO_Type = " + typeDocument.ToString(CultureInfo.InvariantCulture)
+                + " FROM F_DOCLIGNE l WHERE l.DO_Domaine = 0 AND l.DO_Type " + FiltreTypes(types)
+                + (depuis.HasValue
+                    ? " AND EXISTS (SELECT 1 FROM F_DOCENTETE e WHERE e.DO_Domaine = l.DO_Domaine AND e.DO_Type = l.DO_Type"
+                      + " AND e.DO_Piece = l.DO_Piece AND e.DO_Date >= " + DateSql(depuis.Value) + ")"
+                    : string.Empty)
                 + " ORDER BY " + ordre;
+        }
+
+        /// <summary>Clé d'un document (entête ou ligne) : « type|pièce » (une pièce 6 et une pièce 7 restent distinctes).</summary>
+        private static string Cle(Dictionary<string, object> donnee)
+        {
+            return TypeDocument(donnee).ToString(CultureInfo.InvariantCulture) + "|" + Texte(donnee["DO_Piece"]);
+        }
+
+        private static int TypeDocument(Dictionary<string, object> donnee)
+        {
+            object type;
+            return donnee.TryGetValue("DO_Type", out type) && type != null ? Convert.ToInt32(type, CultureInfo.InvariantCulture) : 0;
         }
 
         internal static void Ecrire(string fichier, List<Dictionary<string, object>> entetes, List<Dictionary<string, object>> lignes)
@@ -251,7 +276,7 @@ namespace FlorenceDore.Connecteur.Export
             using (var classeur = new XLWorkbook())
             {
                 // Exactement les colonnes de l'import (décision du 01/12/2026 : pas de colonne ajoutée ; le lien avec
-                // Flowork se fait par DO_Ref). DO_DateEcheance reste lue pour la signature (renvoi si l'échéance change).
+                // Flowork se fait par DO_Ref). DO_DateEcheance reste lue pour le détail de l'historique.
                 Remplir(classeur.AddWorksheet(Onglets.DocumentsVente),
                     DocumentVenteImport.ChampsEntete.Select(c => c.Nom).ToList(), entetes);
                 Remplir(classeur.AddWorksheet(Onglets.LignesVente),
@@ -320,13 +345,6 @@ namespace FlorenceDore.Connecteur.Export
             return valeur;
         }
 
-        /// <summary>Ce qui, en changeant, justifie de renvoyer la facture : statut RFE, règlement, total, échéance.</summary>
-        private static string Signature(Dictionary<string, object> facture)
-        {
-            return string.Join("|", new[] { "DO_EStatut", "DO_MontantRegle", "DO_TotalTTC", ColonneEcheance }
-                .Select(c => Convert.ToString(facture[c], CultureInfo.InvariantCulture)));
-        }
-
         private static bool Avoir(Dictionary<string, object> facture)
         {
             object provenance = facture["DO_Provenance"];
@@ -338,7 +356,7 @@ namespace FlorenceDore.Connecteur.Export
         private static Dictionary<string, string> Resume(Dictionary<string, object> facture)
         {
             var resume = new Dictionary<string, string>();
-            foreach (string champ in new[] { "DO_Piece", "DO_Tiers", "DO_Date", "DO_Ref", "DO_TotalHTNet", "DO_TotalTTC", "DO_EStatut", "DO_MontantRegle", ColonneEcheance })
+            foreach (string champ in new[] { "DO_Type", "DO_Piece", "DO_Tiers", "DO_Date", "DO_Ref", "DO_TotalHTNet", "DO_TotalTTC", "DO_EStatut", "DO_MontantRegle", ColonneEcheance })
             {
                 object valeur = facture[champ];
                 if (valeur == null) continue;

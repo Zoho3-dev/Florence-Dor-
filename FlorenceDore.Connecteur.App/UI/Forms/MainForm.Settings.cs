@@ -3,7 +3,7 @@
  * Fichier : UI/Forms/MainForm.Settings.cs (partial)
  * Rôle : Vue « Paramètres » de la fenêtre principale.
  * Responsabilité : Afficher l'environnement Sage ; éditer la connexion Sage (avec test), les dossiers
- *   d'échange, l'automatisation et les règles d'import (parametres.json, partagé avec la console) ;
+ *   d'échange et les règles d'import et d'export (parametres.json, partagé avec la console) ;
  *   sélecteur de thème et carte Altaïs.
  * Utilité : Configuration du connecteur et de l'affichage pour l'utilisateur final.
  * Interactions : Parametres et SageConnexion (moteur), ExecuteurSage, ImportHistoryStore,
@@ -45,9 +45,6 @@ namespace FlorenceDore.Connecteur.App
         private TextBox _setSortie;
         private TextBox _setLogs;
         private TextBox _setHistorique;
-        private CheckBox _setAutomatisation;
-        private TextBox _setIntervalle;
-        private TextBox _setHeureExport;
         private TextBox _setNomFichier;
         private TextBox _setInfoLibre;
         private TextBox _setCompteVente;
@@ -56,13 +53,21 @@ namespace FlorenceDore.Connecteur.App
         private TextBox _setDonneur1;
         private TextBox _setDonneur2;
         private TextBox _setEmailDonneur;
+        private TextBox _setInfoDocument4;
+        private TextBox _setInfoClient2;
+        private TextBox _setInfoClient3;
+        private TextBox _setInfoClient4;
+        private TextBox _setJoursExport;
         private TextBox _setPrefixePiece;
         private TextBox _setCodesTaxe;
 
         /// <summary>Hauteur d'une ligne de champs (libellé 22 + écart 8 + saisie 42 + marge).</summary>
         private const int SettingsFieldRowHeight = 80;
 
-        /// <summary>Construit la vue Paramètres (environnement, connexion, dossiers, automatisation, règles, thème, Altaïs).</summary>
+        /// <summary>
+        /// Construit la vue Paramètres (environnement, connexion, dossiers, règles, thème, Altaïs). L'automatisation
+        /// n'y est plus réglée (réunion du 01/12/2026) : la tâche planifiée sera définie dans une étape ultérieure.
+        /// </summary>
         private Panel BuildSettingsView()
         {
             Panel view = new Panel
@@ -82,7 +87,6 @@ namespace FlorenceDore.Connecteur.App
                 WrapSettingsCard(BuildConnexionCard()),
                 WrapSettingsCard(BuildSqlCard()),
                 WrapSettingsCard(BuildDossiersCard()),
-                WrapSettingsCard(BuildAutomatisationCard()),
                 WrapSettingsCard(BuildReglesCard()),
                 WrapSettingsCard(BuildEnregistrerCard())
             };
@@ -454,43 +458,7 @@ namespace FlorenceDore.Connecteur.App
                 "Emplacements partagés avec Flowork et avec l'import automatique.", champs, 0);
         }
 
-        // ─── Automatisation ────────────────────────────────────────────────────
-
-        private Card BuildAutomatisationCard()
-        {
-            _setIntervalle = MakeExportTextBox();
-            _setIntervalle.Text = _parametres.IntervalleImportMinutes.ToString(CultureInfo.InvariantCulture);
-            _setHeureExport = MakeExportTextBox();
-            _setHeureExport.Text = _parametres.ExportHeure ?? "18:00";
-
-            var champs = new List<Control>
-            {
-                BuildSettingsField("Intervalle de l'import automatique", "En minutes, à reporter dans le Planificateur.", _setIntervalle, null),
-                BuildSettingsField("Heure de l'export quotidien", "HH:mm — factures comptabilisées.", _setHeureExport, null)
-            };
-            Card card = BuildSettingsFormCard("Automatisation",
-                "Mode automatique (Planificateur de tâches) et mode manuel utilisent le même moteur et le même historique.",
-                champs, 44);
-
-            _setAutomatisation = new CheckBox
-            {
-                Text = "Activer l'automatisation",
-                Checked = !_parametres.AutomatisationDesactivee,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                ForeColor = TextDark,
-                BackColor = BgWhite,
-                AutoSize = true,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
-            _setAutomatisation.FlatAppearance.BorderColor = BorderLight;
-            _setAutomatisation.FlatAppearance.CheckedBackColor = Primary;
-            card.Controls.Add(_setAutomatisation);
-            card.Resize += (s, e) => _setAutomatisation.Location = new Point(24, card.Height - 42);
-            return card;
-        }
-
-        // ─── Règles d'import ───────────────────────────────────────────────────
+        // ─── Règles d'import et d'export ───────────────────────────────────────
 
         private Card BuildReglesCard()
         {
@@ -511,6 +479,17 @@ namespace FlorenceDore.Connecteur.App
             _setDonneur2.Text = infosLibres[1];
             _setEmailDonneur = MakeExportTextBox();
             _setEmailDonneur.Text = infosLibres[2];
+            _setInfoDocument4 = MakeExportTextBox();
+            _setInfoDocument4.Text = infosLibres[3];
+            string[] infosClient = _parametres.InfosLibresClientEffectives;
+            _setInfoClient2 = MakeExportTextBox();
+            _setInfoClient2.Text = infosClient[0];
+            _setInfoClient3 = MakeExportTextBox();
+            _setInfoClient3.Text = infosClient[1];
+            _setInfoClient4 = MakeExportTextBox();
+            _setInfoClient4.Text = infosClient[2];
+            _setJoursExport = MakeExportTextBox();
+            _setJoursExport.Text = _parametres.JoursExportFacturesEffectif.ToString(CultureInfo.InvariantCulture);
             _setPrefixePiece = MakeExportTextBox();
             _setPrefixePiece.Text = _parametres.PrefixePieceFlowork ?? "";
             _setCodesTaxe = MakeExportTextBox();
@@ -527,10 +506,15 @@ namespace FlorenceDore.Connecteur.App
                 BuildSettingsField("Préfixe des pièces Flowork", "Facultatif : alerte si absent.", _setPrefixePiece, null),
                 BuildSettingsField("Info libre document : donneur d'ordre 1", "Reçoit DO_InformationLibre01.", _setDonneur1, null),
                 BuildSettingsField("Info libre document : donneur d'ordre 2", "Reçoit DO_InformationLibre02.", _setDonneur2, null),
-                BuildSettingsField("Info libre document : e-mail", "Reçoit DO_InformationLibre03.", _setEmailDonneur, null)
+                BuildSettingsField("Info libre document : e-mail", "Reçoit DO_InformationLibre03.", _setEmailDonneur, null),
+                BuildSettingsField("Info libre document 4", "Reçoit DO_InformationLibre04.", _setInfoDocument4, null),
+                BuildSettingsField("Info libre client 2", "Reçoit CT_InformationLibre02.", _setInfoClient2, null),
+                BuildSettingsField("Info libre client 3", "Reçoit CT_InformationLibre03.", _setInfoClient3, null),
+                BuildSettingsField("Info libre client 4", "Reçoit CT_InformationLibre04.", _setInfoClient4, null),
+                BuildSettingsField("Période d'export des factures", "En jours (90) : réexportée à chaque export.", _setJoursExport, null)
             };
-            return BuildSettingsFormCard("Règles d'import",
-                "Valeurs utilisées par le moteur pour les clients, les articles et les documents de vente.", champs, 0);
+            return BuildSettingsFormCard("Règles d'import et d'export",
+                "Valeurs utilisées par le moteur pour les clients, les articles, les documents de vente et l'export des factures.", champs, 0);
         }
 
         // ─── Enregistrement ────────────────────────────────────────────────────
@@ -589,15 +573,9 @@ namespace FlorenceDore.Connecteur.App
                 return;
             }
 
-            if (!int.TryParse(_setIntervalle.Text.Trim(), out int intervalle) || intervalle <= 0)
+            if (!int.TryParse(_setJoursExport.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int joursExport) || joursExport <= 0)
             {
-                MessageBox.Show(this, "L'intervalle de l'import automatique doit être un nombre de minutes positif.",
-                    "Paramètres", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-            if (!TimeSpan.TryParseExact(_setHeureExport.Text.Trim(), @"hh\:mm", CultureInfo.InvariantCulture, out _))
-            {
-                MessageBox.Show(this, "L'heure de l'export quotidien doit être au format HH:mm (ex. 18:00).",
+                MessageBox.Show(this, "La période d'export des factures doit être un nombre de jours positif (ex. 90).",
                     "Paramètres", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -616,10 +594,8 @@ namespace FlorenceDore.Connecteur.App
             p.DossierSortie = _setSortie.Text.Trim();
             p.DossierLogs = _setLogs.Text.Trim();
             p.DossierHistorique = _setHistorique.Text.Trim();
-            p.AutomatisationDesactivee = !_setAutomatisation.Checked;
-            p.ExportAutomatique = _setAutomatisation.Checked;
-            p.IntervalleImportMinutes = intervalle;
-            p.ExportHeure = _setHeureExport.Text.Trim();
+            // Automatisation (AutomatisationDesactivee, ExportAutomatique, intervalle, heure) : valeurs conservées
+            // telles quelles, plus réglées ici (tâche planifiée à définir dans une étape ultérieure).
             p.NomFichier = _setNomFichier.Text.Trim();
             p.InfoLibreIdFlowork = _setInfoLibre.Text.Trim();
             p.CompteVenteDefaut = _setCompteVente.Text.Trim();
@@ -628,6 +604,11 @@ namespace FlorenceDore.Connecteur.App
             p.InfoLibreDonneurOrdre1 = _setDonneur1.Text.Trim();
             p.InfoLibreDonneurOrdre2 = _setDonneur2.Text.Trim();
             p.InfoLibreEmailDonneurOrdre = _setEmailDonneur.Text.Trim();
+            p.InfoLibreDocument4 = _setInfoDocument4.Text.Trim();
+            p.InfoLibreClient2 = _setInfoClient2.Text.Trim();
+            p.InfoLibreClient3 = _setInfoClient3.Text.Trim();
+            p.InfoLibreClient4 = _setInfoClient4.Text.Trim();
+            p.JoursExportFactures = joursExport;
             p.PrefixePieceFlowork = string.IsNullOrWhiteSpace(_setPrefixePiece.Text) ? null : _setPrefixePiece.Text.Trim();
             p.CorrespondanceCodesTaxe = string.IsNullOrWhiteSpace(_setCodesTaxe.Text) ? null : _setCodesTaxe.Text.Trim();
 

@@ -55,6 +55,31 @@ namespace FlorenceDore.Connecteur.Config
             get { return string.IsNullOrWhiteSpace(StatistiqueFamilleClient) ? "Famille client" : StatistiqueFamilleClient.Trim(); }
         }
 
+        // Informations libres client Sage qui reçoivent CT_InformationLibre02 à 04 (réunion du 01/12/2026 : importées
+        // seulement si elles sont renseignées, 21 caractères). Vides : « Information libre 2 » à « Information libre 4 ».
+        [DataMember] public string InfoLibreClient2 { get; set; }
+        [DataMember] public string InfoLibreClient3 { get; set; }
+        [DataMember] public string InfoLibreClient4 { get; set; }
+
+        /// <summary>Intitulés des informations libres client, dans l'ordre CT_InformationLibre02 à 04.</summary>
+        public string[] InfosLibresClientEffectives
+        {
+            get
+            {
+                return new[]
+                {
+                    Effectif(InfoLibreClient2, "Information libre 2"),
+                    Effectif(InfoLibreClient3, "Information libre 3"),
+                    Effectif(InfoLibreClient4, "Information libre 4")
+                };
+            }
+        }
+
+        private static string Effectif(string valeur, string defaut)
+        {
+            return string.IsNullOrWhiteSpace(valeur) ? defaut : valeur.Trim();
+        }
+
         /// <summary>
         /// Correspondance des codes taxe Flowork → Sage, « V20=4 ; V10=3 » : Flowork envoie V20 (dictionnaire),
         /// la base Sage peut utiliser un autre code pour la même taxe. Vide = codes repris tels quels.
@@ -76,29 +101,32 @@ namespace FlorenceDore.Connecteur.Config
         }
 
         // Documents de vente (palier 2) : intitulés des informations libres de document Sage qui reçoivent
-        // DO_InformationLibre01 à 03 (donneurs d'ordre et e-mail). Vides : valeurs du dictionnaire.
+        // DO_InformationLibre01 à 04 (donneurs d'ordre, e-mail, info libre 4 ; 69 caractères depuis le 01/12/2026).
+        // Vides : intitulés du dictionnaire.
         [DataMember] public string InfoLibreDonneurOrdre1 { get; set; }
         [DataMember] public string InfoLibreDonneurOrdre2 { get; set; }
         [DataMember] public string InfoLibreEmailDonneurOrdre { get; set; }
+        [DataMember] public string InfoLibreDocument4 { get; set; }
         /// <summary>Préfixe attendu des numéros de pièce Flowork (ex. « FW ») ; vide = pas de contrôle.</summary>
         [DataMember] public string PrefixePieceFlowork { get; set; }
 
-        /// <summary>Intitulés des informations libres de document, dans l'ordre DO_InformationLibre01 à 03.</summary>
+        /// <summary>Intitulés des informations libres de document, dans l'ordre DO_InformationLibre01 à 04.</summary>
         public string[] InfosLibresDocumentEffectives
         {
             get
             {
                 return new[]
                 {
-                    string.IsNullOrWhiteSpace(InfoLibreDonneurOrdre1) ? "Donneur Ordre 1" : InfoLibreDonneurOrdre1.Trim(),
-                    string.IsNullOrWhiteSpace(InfoLibreDonneurOrdre2) ? "Donneur Ordre 2" : InfoLibreDonneurOrdre2.Trim(),
-                    string.IsNullOrWhiteSpace(InfoLibreEmailDonneurOrdre) ? "Email Donneur Ordre" : InfoLibreEmailDonneurOrdre.Trim()
+                    Effectif(InfoLibreDonneurOrdre1, "Donneur Ordre 1"),
+                    Effectif(InfoLibreDonneurOrdre2, "Donneur Ordre 2"),
+                    Effectif(InfoLibreEmailDonneurOrdre, "Email Donneur Ordre"),
+                    Effectif(InfoLibreDocument4, "DO Info libre 04")
                 };
             }
         }
 
         /// <summary>
-        /// État de l'export des factures (dernier passage, factures déjà envoyées), dans un sous-dossier de l'historique :
+        /// État de l'export des factures (heure du dernier passage), dans un sous-dossier de l'historique :
         /// ni lu comme un traitement, ni effacé par « Vider l'historique ».
         /// </summary>
         public string FichierEtatExportFactures
@@ -106,7 +134,21 @@ namespace FlorenceDore.Connecteur.Config
             get { return Path.Combine(DossierHistorique ?? string.Empty, "Etat", "export_factures.json"); }
         }
 
-        // Automatisation (exécutée par le Planificateur de tâches Windows)
+        /// <summary>
+        /// Période de réexportation des factures, en jours (réunion du 01/12/2026 : 90). À chaque export, toutes les
+        /// factures (6 et 7) datées de cette période sont renvoyées, qu'elles aient déjà été envoyées ou non.
+        /// 0 ou absent du fichier de paramètres = 90.
+        /// </summary>
+        [DataMember] public int JoursExportFactures { get; set; }
+
+        public int JoursExportFacturesEffectif
+        {
+            get { return JoursExportFactures > 0 ? JoursExportFactures : 90; }
+        }
+
+        // Automatisation (console lancée par le Planificateur de tâches Windows). Réunion du 01/12/2026 : plus réglée
+        // dans l'interface ; la tâche planifiée et sa fréquence seront définies dans une étape ultérieure, après
+        // validation du fonctionnement manuel. La console lit encore ces clés (valeurs par défaut).
         /// <summary>
         /// true = la console lancée par le Planificateur de tâches ne fait rien (automatisation suspendue).
         /// Formulé « désactivée » pour qu'un fichier de paramètres existant, sans cette clé, reste actif.
@@ -223,6 +265,11 @@ namespace FlorenceDore.Connecteur.Config
                 InfoLibreDonneurOrdre1 = "Donneur Ordre 1",
                 InfoLibreDonneurOrdre2 = "Donneur Ordre 2",
                 InfoLibreEmailDonneurOrdre = "Email Donneur Ordre",
+                InfoLibreDocument4 = "DO Info libre 04",
+                InfoLibreClient2 = "Information libre 2",
+                InfoLibreClient3 = "Information libre 3",
+                InfoLibreClient4 = "Information libre 4",
+                JoursExportFactures = 90,
                 IntervalleImportMinutes = 15,
                 ExportAutomatique = true,
                 ExportToutesLesHeures = 0,

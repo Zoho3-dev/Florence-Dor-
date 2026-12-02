@@ -11,11 +11,12 @@ using Objets100cLib;
 namespace FlorenceDore.Connecteur.Import
 {
     /// <summary>
-    /// Palier 2 — documents de vente Flowork (onglets F_DOCENTETE et F_DOC_LIGNES VENTES, dictionnaire du 26/11/2026)
-    /// importés en bons de livraison de vente (DO_Type = 3) au statut « À facturer » (DO_Statut = 2) :
-    /// Flowork ne peut pas garantir une numérotation de facture continue, l'utilisatrice transforme les BL en
-    /// factures dans Sage, qui numérote. Un document = une entête + toutes ses lignes, créé d'un bloc (processus
-    /// IPMDocument transactionnel) ou rejeté en entier.
+    /// Palier 2 — documents de vente Flowork (onglets F_DOCENTETE et F_DOC_LIGNES VENTES).
+    /// Réunion du 01/12/2026 : DO_Type obligatoire, 3 = bon de livraison (cas normal : l'utilisatrice le transforme en
+    /// facture dans Sage) ou 6 = facture ; jamais 7 (comptabilisée). DO_Statut = numéro 0, 1 ou 2 (libellés paramétrés
+    /// dans Sage), 2 si vide. La TVA des lignes est celle que Sage calcule (catégorie comptable du client + article) :
+    /// lignes à 0 % comprises. Un document = une entête + toutes ses lignes, créé d'un bloc (processus IPMDocument
+    /// transactionnel) ou rejeté en entier.
     /// </summary>
     /// <summary>Document déjà présent dans Sage (anti-doublon) : signalé « déjà importé », pas en erreur.</summary>
     public sealed class DocumentDejaImporteException : InvalidOperationException
@@ -27,11 +28,15 @@ namespace FlorenceDore.Connecteur.Import
     {
         public const string Libelle = "Documents de vente";
 
+        /// <summary>DO_Type importables : bon de livraison et facture (la facture comptabilisée, 7, n'est qu'exportée).</summary>
+        public const int TypeBonLivraison = 3;
+        public const int TypeFacture = 6;
+
         /// <summary>Colonnes de l'onglet F_DOCENTETE, dans l'ordre du dictionnaire (32).</summary>
         public static readonly ChampSpec[] ChampsEntete =
         {
             ChampSpec.Entier("DO_Domaine", true, 0),
-            ChampSpec.Entier("DO_Type", true, 3),
+            ChampSpec.Entier("DO_Type", true, TypeBonLivraison, TypeFacture),
             ChampSpec.Texte("DO_Piece", 13, obligatoire: true, majuscules: true),
             ChampSpec.Date("DO_Date", obligatoire: true),
             ChampSpec.Texte("DO_Ref", 17),
@@ -46,12 +51,13 @@ namespace FlorenceDore.Connecteur.Import
             ChampSpec.Texte("DO_Coord04", 25),
             ChampSpec.Date("DO_DebutPeriod"),
             ChampSpec.Date("DO_FinPeriod"),
-            // Longueur SQL réelle (25) tant qu'Altaïs n'a pas tranché entre 25 et 69 (question F4 de Flowork).
-            ChampSpec.Texte("DO_InformationLibre01", 25),
-            ChampSpec.Texte("DO_InformationLibre02", 25),
-            ChampSpec.Texte("DO_InformationLibre03", 25),
-            ChampSpec.Texte("DO_InformationLibre04", 25),
-            ChampSpec.Entier("DO_Statut", false, 2),
+            // 69 caractères (réunion du 01/12/2026) : les informations libres de document Sage sont créées à 69.
+            // DO_Coord01 à 04 restent à 25 (champs repris par la facture électronique) : plus long = rejet, jamais tronqué.
+            ChampSpec.Texte("DO_InformationLibre01", 69),
+            ChampSpec.Texte("DO_InformationLibre02", 69),
+            ChampSpec.Texte("DO_InformationLibre03", 69),
+            ChampSpec.Texte("DO_InformationLibre04", 69),
+            ChampSpec.Entier("DO_Statut", false, 0, 1, 2),
             ChampSpec.Retour("DO_Heure"),
             ChampSpec.Texte("DO_Contact", 35),
             ChampSpec.Date("DO_DateLivrRealisee"),
@@ -69,7 +75,7 @@ namespace FlorenceDore.Connecteur.Import
         public static readonly ChampSpec[] ChampsLignes =
         {
             ChampSpec.Entier("DO_Domaine", true, 0),
-            ChampSpec.Entier("DO_Type", true, 3),
+            ChampSpec.Entier("DO_Type", true, TypeBonLivraison, TypeFacture),
             ChampSpec.Texte("CT_Num", 17, obligatoire: true, majuscules: true),
             ChampSpec.Texte("DO_Piece", 13, obligatoire: true, majuscules: true),
             ChampSpec.Texte("AR_Ref", 18, obligatoire: true, majuscules: true),
@@ -97,7 +103,11 @@ namespace FlorenceDore.Connecteur.Import
             return erreurs;
         }
 
-        /// <summary>Contrôles propres aux lignes, en plus du format (quantité, remise, taxe 20 %).</summary>
+        /// <summary>
+        /// Contrôles propres aux lignes, en plus du format (quantité, remise, taux de taxe). Tous les taux sont acceptés
+        /// depuis le 01/12/2026 (lignes à 0 % pour l'export et l'intracommunautaire) : la TVA réelle est celle que Sage
+        /// calcule, comparée à DL_Taxe1 à la création (<see cref="ControlerTaxe"/>).
+        /// </summary>
         public static List<string> ControlerLigne(LigneExcel ligne)
         {
             var erreurs = new List<string>();
@@ -108,8 +118,8 @@ namespace FlorenceDore.Connecteur.Import
             if (ligne.Entier("DL_Remise01REM_Type") == 1 && remise.HasValue && remise.Value > 100)
                 erreurs.Add("DL_Remise01REM_Valeur : remise supérieure à 100 %");
             double? taxe = ligne.Decimal("DL_Taxe1");
-            if (taxe.HasValue && Math.Abs(taxe.Value - 20) > 0.0001)
-                erreurs.Add("DL_Taxe1 : seule la TVA à 20 % est traitée");
+            if (taxe.HasValue && (taxe.Value < 0 || taxe.Value > 100))
+                erreurs.Add("DL_Taxe1 : taux de taxe impossible (" + taxe.Value.ToString(CultureInfo.InvariantCulture) + " %)");
             return erreurs;
         }
 
@@ -122,9 +132,11 @@ namespace FlorenceDore.Connecteur.Import
                 ? date : (DateTime?)null;
         }
 
-        /// <summary>Résultat d'un bon de livraison créé, relu dans Sage pour le fichier retour.</summary>
+        /// <summary>Résultat d'un document créé (BL ou facture), relu dans Sage pour le fichier retour.</summary>
         public sealed class BonCree
         {
+            /// <summary>Ce qui a été créé, pour la remarque du fichier retour (ex. « BL créé au statut À facturer »).</summary>
+            public string Description { get; set; }
             public double? TotalHT { get; set; }
             public double? TotalHTNet { get; set; }
             public double? TotalTTC { get; set; }
@@ -144,8 +156,9 @@ namespace FlorenceDore.Connecteur.Import
         }
 
         /// <summary>
-        /// Crée le bon de livraison dans Sage, d'un bloc : tous les contrôles d'existence d'abord, puis le processus
-        /// IPMDocument (entête et lignes) qui n'écrit rien si une ligne est refusée. Lève une exception explicite sinon.
+        /// Crée le document (BL si DO_Type = 3, facture si DO_Type = 6) dans Sage, d'un bloc : tous les contrôles
+        /// d'existence d'abord, puis le processus IPMDocument (entête et lignes) qui n'écrit rien si une ligne est refusée.
+        /// Lève une exception explicite sinon.
         /// </summary>
         public static BonCree Creer(LigneExcel entete, IList<LigneExcel> lignes, SageConnexion sage, ContexteSql sql, string[] infosLibres)
         {
@@ -153,10 +166,13 @@ namespace FlorenceDore.Connecteur.Import
             string tiers = entete.Texte("DO_Tiers");
             var compta = sage.Compta;
             var gescom = sage.Gescom;
+            bool facture = (entete.Entier("DO_Type") ?? TypeBonLivraison) == TypeFacture;
+            DocumentType typeSage = facture ? DocumentType.DocumentTypeVenteFacture : DocumentType.DocumentTypeVenteLivraison;
+            string libelle = facture ? "la facture" : "le bon de livraison";
 
-            // 1. Anti-doublon : BL encore présent, ou numéro déjà connu de Sage (document de vente, BL déjà facturé).
-            if (gescom.FactoryDocumentVente.ExistPiece(DocumentType.DocumentTypeVenteLivraison, piece))
-                throw new DocumentDejaImporteException("Déjà importé : le bon de livraison " + piece + " existe dans Sage (non modifié).");
+            // 1. Anti-doublon : document encore présent, ou numéro déjà connu de Sage (document de vente, BL déjà facturé).
+            if (gescom.FactoryDocumentVente.ExistPiece(typeSage, piece))
+                throw new DocumentDejaImporteException("Déjà importé : " + libelle + " " + piece + " existe dans Sage (non modifié).");
             if (sql != null && sql.PiecesConnues != null && sql.PiecesConnues.Contains(piece))
                 throw new DocumentDejaImporteException("Déjà importé : le numéro " + piece + " est déjà utilisé dans Sage (document de vente ou BL déjà facturé ; non modifié).");
 
@@ -189,7 +205,7 @@ namespace FlorenceDore.Connecteur.Import
             }
 
             // 3. Création d'un bloc par le processus de création de document (transactionnel).
-            IPMDocument process = gescom.CreateProcess_Document(DocumentType.DocumentTypeVenteLivraison);
+            IPMDocument process = gescom.CreateProcess_Document(typeSage);
             var document = (IBODocumentVente3)process.Document;
             document.SetDefaultClient(client);
             document.DO_Piece = piece;
@@ -207,10 +223,13 @@ namespace FlorenceDore.Connecteur.Import
             DateTime? livraison = Date(entete, "DO_DateLivrRealisee");
             if (livraison.HasValue) document.DO_DateLivrRealisee = livraison.Value;
             if (periodicite != null) document.Periodicite = periodicite;
-            document.DO_Statut = DocumentStatutType.DocumentStatutTypeAPrepare; // 2 = « À facturer » pour un BL
+            // Statut du fichier (0 saisi, 1 confirmé, 2 à facturer / à comptabiliser) ; vide → 2, comme avant.
+            int statut = entete.Entier("DO_Statut") ?? 2;
+            document.DO_Statut = (DocumentStatutType)statut;
             string deviseRetiree = AppliquerDevise(document, entete, tiers, remarques);
 
-            for (int i = 0; i < 3; i++)
+            // Quatre informations libres de document (DO_InformationLibre01 à 04), noms Sage pris dans les paramètres.
+            for (int i = 0; i < 4 && i < infosLibres.Length; i++)
             {
                 string valeur = entete.Texte("DO_InformationLibre0" + (i + 1));
                 if (valeur == null) continue;
@@ -224,8 +243,6 @@ namespace FlorenceDore.Connecteur.Import
                         + " » introuvable dans Sage (Paramètres société > Gestion commerciale > Informations libres) : " + ex.Message, ex);
                 }
             }
-            if (entete.Texte("DO_InformationLibre04") != null)
-                remarques.Add("DO_InformationLibre04 non importée (contenu à préciser)");
 
             DateTime? debut = Date(entete, "DO_DebutPeriod");
             DateTime? fin = Date(entete, "DO_FinPeriod");
@@ -267,23 +284,35 @@ namespace FlorenceDore.Connecteur.Import
 
             // 4. Relecture pour le fichier retour (totaux, heure).
             var cree = new BonCree();
+            cree.Description = (facture ? "Facture créée" : "BL créé") + " au statut « " + LibelleStatut(facture, statut) + " »";
             cree.Remarques.AddRange(remarques);
             try
             {
-                IBODocumentVente3 bl = gescom.FactoryDocumentVente.ReadPiece(DocumentType.DocumentTypeVenteLivraison, piece);
-                cree.TotalHT = bl.DO_TotalHT;
-                cree.TotalHTNet = bl.DO_TotalHTNet;
-                cree.TotalTTC = bl.DO_TotalTTC;
-                cree.NetAPayer = bl.DO_NetAPayer;
-                cree.Heure = bl.DO_Heure;
-                if (bl.Devise != null)
-                    cree.Remarques.Add("ATTENTION : BL enregistré avec une devise (" + bl.Devise.D_Intitule + ") alors que DO_Devise = 0 : à corriger dans Sage.");
+                IBODocumentVente3 doc = gescom.FactoryDocumentVente.ReadPiece(typeSage, piece);
+                cree.TotalHT = doc.DO_TotalHT;
+                cree.TotalHTNet = doc.DO_TotalHTNet;
+                cree.TotalTTC = doc.DO_TotalTTC;
+                cree.NetAPayer = doc.DO_NetAPayer;
+                cree.Heure = doc.DO_Heure;
+                if (doc.Devise != null)
+                    cree.Remarques.Add("ATTENTION : document enregistré avec une devise (" + doc.Devise.D_Intitule + ") alors que DO_Devise = 0 : à corriger dans Sage.");
             }
             catch (Exception ex)
             {
-                cree.Remarques.Add("BL créé, relecture des totaux impossible : " + ex.Message);
+                cree.Remarques.Add("Document créé, relecture des totaux impossible : " + ex.Message);
             }
             return cree;
+        }
+
+        /// <summary>Libellé Sage du statut : 0 Saisi, 1 Confirmé, 2 À facturer (BL) ou À comptabiliser (facture).</summary>
+        public static string LibelleStatut(bool facture, int statut)
+        {
+            switch (statut)
+            {
+                case 0: return facture ? "Saisie" : "Saisi";
+                case 1: return facture ? "Confirmée" : "Confirmé";
+                default: return facture ? "À comptabiliser" : "À facturer";
+            }
         }
 
         /// <summary>
@@ -339,20 +368,43 @@ namespace FlorenceDore.Connecteur.Import
         }
 
         /// <summary>
-        /// TVA à 20 % (taux en %) seule traitée : la taxe calculée par Sage doit correspondre. Le type de taxe (débit,
-        /// encaissement…) est celui du code taxe Sage : un DL_TypeTaxe1 différent est signalé, pas rejeté
-        /// (ex. code 4 de FLORENCE_DORE = TVA sur encaissements, règle des prestations de services).
+        /// TVA déterminée par Sage (catégorie comptable du client × paramétrage comptable de l'article ou de sa famille) :
+        /// 20 %, 0 % (export, intracommunautaire, exonération) ou tout autre taux paramétré ; le connecteur n'impose aucun
+        /// taux (réunion du 01/12/2026). DL_Taxe1 renseigné → il doit correspondre au taux appliqué par Sage (aucune taxe
+        /// = 0 %), sinon le document est rejeté avec une explication. Le type de taxe (débit, encaissement…) est celui du
+        /// code taxe Sage : un DL_TypeTaxe1 différent est signalé, pas rejeté (ex. code 4 de FLORENCE_DORE = TVA sur
+        /// encaissements, règle des prestations de services).
         /// </summary>
         private static void ControlerTaxe(IBODocumentVenteLigne3 ligneDoc, LigneExcel ligne, List<string> remarques)
         {
             IBOTaxe3 taxe;
             try { taxe = ligneDoc.Taxe[1]; }
             catch { taxe = null; }
-            if (taxe == null)
-                throw new InvalidOperationException("Ligne " + ligne.Numero + " : aucune taxe sur l'article " + ligne.Texte("AR_Ref") + " (TVA à 20 % attendue).");
-            if (Math.Abs(taxe.TA_Taux - 20) > 0.0001 || taxe.TA_TTaux != TaxeTauxType.TaxeTauxTypePourcent)
+            double? attendu = ligne.Decimal("DL_Taxe1");
+            string article = ligne.Texte("AR_Ref");
+
+            if (taxe != null && taxe.TA_TTaux != TaxeTauxType.TaxeTauxTypePourcent)
+            {
+                if (attendu.HasValue)
+                    throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                        "Ligne {0} : la taxe {1} appliquée par Sage à l'article {2} n'est pas un pourcentage : DL_Taxe1 = {3} % ne peut pas être contrôlé.",
+                        ligne.Numero, taxe.TA_Code, article, attendu.Value));
+                return;
+            }
+
+            double tauxSage = taxe == null ? 0 : taxe.TA_Taux;
+            if (attendu.HasValue && Math.Abs(tauxSage - attendu.Value) > 0.0001)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                    "Ligne {0} : taxe {1} à {2} au lieu de la TVA à 20 %.", ligne.Numero, taxe.TA_Code, taxe.TA_Taux));
+                    "Ligne {0} : TVA à {1} % attendue (DL_Taxe1), mais Sage applique {2} à l'article {3} pour ce client. "
+                    + "Vérifier la catégorie comptable du client et le paramétrage comptable de l'article (ou de sa famille) dans Sage.",
+                    ligne.Numero, attendu.Value, taxe == null ? "aucune taxe (0 %)" : "la taxe " + taxe.TA_Code + " à " + tauxSage + " %", article));
+            if (taxe == null)
+            {
+                string sansTaxe = "Article " + article + " sans TVA pour ce client (0 %, selon Sage)";
+                if (!remarques.Contains(sansTaxe)) remarques.Add(sansTaxe);
+                return;
+            }
+
             int? type = ligne.Entier("DL_TypeTaxe1");
             string remarque = "TVA " + taxe.TA_Code + " de Sage de type " + (int)taxe.TA_Type + " (DL_TypeTaxe1 = " + type + " ignoré)";
             if (type.HasValue && (int)taxe.TA_Type != type.Value && !remarques.Contains(remarque))

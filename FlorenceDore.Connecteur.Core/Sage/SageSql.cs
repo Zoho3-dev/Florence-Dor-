@@ -78,10 +78,13 @@ namespace FlorenceDore.Connecteur.Sage
             return intitules;
         }
 
-        /// <summary>Lieu de livraison (LI_No) des bons de livraison de vente, par DO_Piece en majuscules.</summary>
+        /// <summary>
+        /// Lieu de livraison (LI_No) des documents de vente importables : bons de livraison (3) et factures (6),
+        /// par DO_Piece en majuscules.
+        /// </summary>
         public static Dictionary<string, int> LieuxDesBonsDeLivraison(Parametres p)
         {
-            return Lire(p, "SELECT DO_Piece, LI_No FROM F_DOCENTETE WHERE DO_Domaine = 0 AND DO_Type = 3",
+            return Lire(p, "SELECT DO_Piece, LI_No FROM F_DOCENTETE WHERE DO_Domaine = 0 AND DO_Type IN (3, 6)",
                         r => Cle(Texte(r, 0)), 1);
         }
 

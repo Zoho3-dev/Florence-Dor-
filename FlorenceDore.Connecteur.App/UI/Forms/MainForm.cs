@@ -203,14 +203,14 @@ namespace FlorenceDore.Connecteur.App
                     ScrollPanelToTop(_importsView);
                     break;
                 case AppView.Exports:
-                    SetHeader("Exports", "Fichiers de retour vers Flowork et export des factures comptabilisées.");
+                    SetHeader("Exports", "Fichiers de retour vers Flowork et export des factures (types 6 et 7).");
                     SetHeaderSearchVisible(false);
                     RefreshExportHistory();
                     _exportView?.BringToFront();
                     ScrollPanelToTop(_exportView);
                     break;
                 case AppView.Settings:
-                    SetHeader("Paramètres", "Connexion Sage, dossiers d'échange, automatisation et affichage.");
+                    SetHeader("Paramètres", "Connexion Sage, dossiers d'échange, règles d'import et affichage.");
                     SetHeaderSearchVisible(false);
                     _settingsView?.BringToFront();
                     ScrollPanelToTop(_settingsView);
@@ -436,6 +436,20 @@ namespace FlorenceDore.Connecteur.App
                 BackColor = BgApp
             };
             header.Controls.Add(_headerTitle);
+
+            // Identité Altaïs (réunion du 01/12/2026) : mention affichée à droite du titre, sur toutes les vues.
+            Label marque = new Label
+            {
+                Text = "Altaïs – Tout pour la gestion",
+                Font = UiFonts.SemiBold(9.5F),
+                ForeColor = Primary,
+                AutoSize = true,
+                BackColor = BgApp
+            };
+            void PlacerMarque() => marque.Location = new Point(_headerTitle.Right + 14, _headerTitle.Top + 7);
+            _headerTitle.SizeChanged += (s, e) => PlacerMarque();
+            PlacerMarque();
+            header.Controls.Add(marque);
 
             _headerSubtitle = new Label
             {

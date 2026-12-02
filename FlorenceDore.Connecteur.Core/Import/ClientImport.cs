@@ -9,9 +9,11 @@ namespace FlorenceDore.Connecteur.Import
 {
     /// <summary>
     /// Onglet F_COMPTETCLIENTS → clients.
-    /// Non importés (dictionnaire « NON » ou réservés au retour) : CT_DateMAJ, CT_FE*, infos libres 02 à 04.
+    /// Réunion du 01/12/2026 : infos libres 02 à 04 et champs de facture électronique (CT_FE*) importés s'ils sont
+    /// renseignés, sans contrôle ; catégorie France / CEE / Export (colonne N_CatTarif du dictionnaire) écrite dans la
+    /// catégorie comptable du client, celle qui détermine la TVA des documents. CT_DateMAJ reste réservée au retour.
     /// </summary>
-    public sealed class ClientImport : IImportOnglet
+    public sealed class ClientImport : IImportOnglet, IRemarqueImport
     {
         private static readonly ChampSpec[] Colonnes =
         {
@@ -42,17 +44,26 @@ namespace FlorenceDore.Connecteur.Import
             ChampSpec.Entier("CT_FEEmission", false, 0, 1, 2, 3, 4),
             ChampSpec.Date("CT_FEDateSynchro"),
             ChampSpec.Texte("CT_NumPayeur", 17, majuscules: true),
-            // Ajout du 26/11/2026 (hors dictionnaire du 16/11) : famille du client, code de l'onglet F_FAMILLE_CLIENTS,
-            // écrit dans la statistique client « Famille client ». Facultative : les fichiers sans cette colonne restent conformes.
-            ChampSpec.Texte("FA_CodeFamille", 10, majuscules: true, facultative: true)
+            // Ajouts au dictionnaire (26/11 et 01/12/2026), en fin d'onglet et facultatifs : les fichiers qui ne les ont
+            // pas restent conformes. FA_CodeFamille → statistique client « Famille client ».
+            ChampSpec.Texte("FA_CodeFamille", 10, majuscules: true, facultative: true),
+            // 1 = France, 2 = CEE, 3 = Export : rang de la catégorie comptable de vente dans Sage. Nommée « catégorie
+            // tarifaire » (N_CatTarif) dans le dictionnaire, mais c'est la catégorie comptable qui porte la TVA.
+            ChampSpec.EntierFacultatif("N_CatTarif", true, 1, 2, 3)
         };
 
+        private static readonly string[] ChampsFactureElectronique =
+            { "CT_FEAssujetti", "CT_FEAutreIdentifType", "CT_FEEntiteType", "CT_FEEmission" };
+
         private readonly string _infoLibreIdFlowork;
+        private readonly string[] _infosLibres;
         private readonly string _statistiqueFamille;
 
-        public ClientImport(string infoLibreIdFlowork, string statistiqueFamille)
+        /// <param name="infosLibres">Intitulés Sage des informations libres qui reçoivent CT_InformationLibre02 à 04.</param>
+        public ClientImport(string infoLibreIdFlowork, string[] infosLibres, string statistiqueFamille)
         {
             _infoLibreIdFlowork = infoLibreIdFlowork;
+            _infosLibres = infosLibres;
             _statistiqueFamille = statistiqueFamille;
         }
 
@@ -63,8 +74,12 @@ namespace FlorenceDore.Connecteur.Import
         public IReadOnlyList<string> ChampsCle { get { return Cle; } }
         public IReadOnlyList<ChampSpec> Champs { get { return Colonnes; } }
 
+        /// <summary>Informations non bloquantes sur la dernière ligne importée (info libre ou champ FE non écrit).</summary>
+        public string DerniereRemarque { get; private set; }
+
         public bool Importer(LigneExcel ligne, SageConnexion sage)
         {
+            DerniereRemarque = null;
             var compta = sage.Compta;
             string numero = ligne.Texte("CT_Num");
             string collectif = ligne.Texte("CG_NumPrinc");
@@ -107,6 +122,11 @@ namespace FlorenceDore.Connecteur.Import
                     }
                 }
             }
+
+            // Catégorie France / CEE / Export (colonne facultative, obligatoire si présente) : contrôlée avant toute écriture.
+            IBPCategorieComptaVente categorie = null;
+            if (ligne.AColonne("N_CatTarif"))
+                categorie = CategorieComptable(sage, ligne.Entier("N_CatTarif").Value);
 
             IBOClient3 client = existe ? compta.FactoryClient.ReadNumero(numero) : (IBOClient3)compta.FactoryClient.Create();
             try
@@ -155,22 +175,14 @@ namespace FlorenceDore.Connecteur.Import
                     client.WriteDefault(); // crée aussi le lieu de livraison principal à partir de l'adresse
                 }
 
-                // Info libre écrite après la création, comme dans le Synchroniseur Altaïs.
-                string idFlowork = ligne.Texte("CT_InformationLibre01");
-                if (idFlowork != null)
-                {
-                    try
-                    {
-                        client.InfoLibre[_infoLibreIdFlowork] = idFlowork;
-                        client.Write();
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException("Client " + (existe ? "mis à jour" : "créé") + ", mais information libre « "
-                            + _infoLibreIdFlowork + " » refusée par Sage (" + ex.Message.Trim() + ") : vérifier qu'elle existe sous ce nom "
-                            + "(Paramètres société > Tiers > Informations libres).", ex);
-                    }
-                }
+                // Compléments écrits après la création (SetDefault ne les remet pas à leur valeur par défaut),
+                // comme l'ID Flowork dans le Synchroniseur Altaïs.
+                EcrireCategorie(client, categorie, existe);
+                EcrireIdFlowork(client, ligne.Texte("CT_InformationLibre01"), existe);
+                var remarques = new List<string>();
+                EcrireInfosLibres(client, ligne, remarques);
+                EcrireFactureElectronique(client, ligne, remarques);
+                if (remarques.Count > 0) DerniereRemarque = string.Join(" ; ", remarques);
             }
             catch
             {
@@ -178,6 +190,100 @@ namespace FlorenceDore.Connecteur.Import
                 throw;
             }
             return !existe;
+        }
+
+        /// <summary>Catégorie comptable de vente de rang 1, 2 ou 3 dans Sage (France, CEE, Export).</summary>
+        private static IBPCategorieComptaVente CategorieComptable(SageConnexion sage, int rang)
+        {
+            int position = 0;
+            foreach (IBPCategorieComptaVente categorie in sage.Gescom.FactoryCategorieComptaVente.List)
+                if (++position == rang) return categorie;
+            throw new InvalidOperationException("Catégorie comptable de vente n° " + rang
+                + " inexistante dans Sage (Paramètres société > Comptabilité > Catégories comptables).");
+        }
+
+        private static void EcrireCategorie(IBOClient3 client, IBPCategorieComptaVente categorie, bool existe)
+        {
+            if (categorie == null) return;
+            try
+            {
+                client.CategorieCompta = (IBICategorieCompta)categorie;
+                client.Write();
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("Client " + (existe ? "mis à jour" : "créé") + ", mais catégorie comptable « "
+                    + categorie.Intitule + " » refusée par Sage (" + ex.Message.Trim() + ").", ex);
+            }
+        }
+
+        private void EcrireIdFlowork(IBOClient3 client, string idFlowork, bool existe)
+        {
+            if (idFlowork == null) return;
+            try
+            {
+                client.InfoLibre[_infoLibreIdFlowork] = idFlowork;
+                client.Write();
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("Client " + (existe ? "mis à jour" : "créé") + ", mais information libre « "
+                    + _infoLibreIdFlowork + " » refusée par Sage (" + ex.Message.Trim() + ") : vérifier qu'elle existe sous ce nom "
+                    + "(Paramètres société > Tiers > Informations libres).", ex);
+            }
+        }
+
+        /// <summary>
+        /// CT_InformationLibre02 à 04, écrites seulement si elles sont renseignées (une cellule vide ne les efface pas).
+        /// Une info libre absente de Sage ou refusée n'empêche pas l'import du client : remarque sur la ligne.
+        /// </summary>
+        private void EcrireInfosLibres(IBOClient3 client, LigneExcel ligne, List<string> remarques)
+        {
+            for (int i = 0; i < _infosLibres.Length; i++)
+            {
+                string champ = "CT_InformationLibre0" + (i + 2);
+                string valeur = ligne.Texte(champ);
+                if (valeur == null) continue;
+                try
+                {
+                    client.InfoLibre[_infosLibres[i]] = valeur;
+                    client.Write();
+                }
+                catch (Exception ex)
+                {
+                    client.Read();
+                    remarques.Add(champ + " non importée : information libre « " + _infosLibres[i] + " » refusée par Sage ("
+                        + ex.Message.Trim() + ")");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Champs de facture électronique, importés tels quels quand Flowork les renseigne (pas de contrôle de cohérence :
+        /// Florence Doré les fiabilise avec Sage Data Clean Control). CT_FEDateSynchro n'est pas écrite : les Objets
+        /// Métiers l'exposent en lecture seule, c'est Sage qui la date. Refus de Sage : remarque, le client reste importé.
+        /// </summary>
+        private static void EcrireFactureElectronique(IBOClient3 client, LigneExcel ligne, List<string> remarques)
+        {
+            bool renseigne = false;
+            foreach (string champ in ChampsFactureElectronique)
+                if (ligne.Texte(champ) != null) renseigne = true;
+            if (!renseigne) return;
+
+            try
+            {
+                int? valeur;
+                if ((valeur = ligne.Entier("CT_FEAssujetti")).HasValue) client.CT_FEAssujetti = (AssujettissementType)valeur.Value;
+                if ((valeur = ligne.Entier("CT_FEAutreIdentifType")).HasValue) client.CT_FEAutreIdentifType = (IdentifiantType)valeur.Value;
+                if ((valeur = ligne.Entier("CT_FEEntiteType")).HasValue) client.CT_FEEntiteType = (EntiteType)valeur.Value;
+                if ((valeur = ligne.Entier("CT_FEEmission")).HasValue) client.CT_FEEmission = (EmissionType)valeur.Value;
+                client.Write();
+            }
+            catch (Exception ex)
+            {
+                client.Read();
+                remarques.Add("Champs de facture électronique non importés : refusés par Sage (" + ex.Message.Trim() + ")");
+            }
         }
     }
 }

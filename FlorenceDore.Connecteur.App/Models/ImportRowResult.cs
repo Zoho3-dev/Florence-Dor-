@@ -50,7 +50,7 @@ namespace FlorenceDore.Connecteur.App.Models
         /// <summary>Onglet F_ARTICLE.</summary>
         Articles,
 
-        /// <summary>Onglets F_DOCENTETE et F_DOC_LIGNES VENTES : documents de vente importés en bons de livraison.</summary>
+        /// <summary>Onglets F_DOCENTETE et F_DOC_LIGNES VENTES : documents de vente importés en bons de livraison (3) ou factures (6).</summary>
         DocumentsVente
     }
 
