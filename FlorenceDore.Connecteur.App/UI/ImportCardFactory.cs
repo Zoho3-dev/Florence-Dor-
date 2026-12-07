@@ -70,6 +70,12 @@ namespace FlorenceDore.Connecteur.App.UI
 
         /// <summary>Couleur du glyphe d'icône.</summary>
         public Color IconForeground { get; init; }
+
+        /// <summary>Fond de la carte ; null = fond blanc du thème. Sert à mettre en avant l'import complet.</summary>
+        public Color? CardBackground { get; init; }
+
+        /// <summary>Bordure de la carte ; null = bordure du thème.</summary>
+        public Color? CardBorder { get; init; }
     }
 
     /// <summary>
@@ -100,10 +106,11 @@ namespace FlorenceDore.Connecteur.App.UI
         public static Card Create(ImportCardRequest request, ImportCardTheme theme,
             out FlatButton button, out Panel statusBadge, out Label lastRunLabel)
         {
+            Color fond = request.CardBackground ?? theme.BgWhite;
             Card card = new Card
             {
-                BackColor = theme.BgWhite,
-                BorderColor = theme.BorderLight,
+                BackColor = fond,
+                BorderColor = request.CardBorder ?? theme.BorderLight,
                 Radius = 12,
                 AccentColor = request.AccentColor,
                 AccentStripHeight = 3
@@ -114,7 +121,7 @@ namespace FlorenceDore.Connecteur.App.UI
             card.Controls.Add(statusBadge);
 
             Panel iconBox = GraphicsHelper.CreateIconBox(
-                request.Glyph, request.IconBackground, request.IconForeground, 36, 12F, theme.BgWhite);
+                request.Glyph, request.IconBackground, request.IconForeground, 36, 12F, fond);
             iconBox.Location = new Point(20, 20);
             card.Controls.Add(iconBox);
 
@@ -124,7 +131,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 Font = UiFonts.SemiBold(11F),
                 ForeColor = theme.TextDark,
                 AutoSize = false,
-                BackColor = theme.BgWhite,
+                BackColor = fond,
                 Location = new Point(64, 18)
             };
             card.Controls.Add(titleLbl);
@@ -135,7 +142,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 Font = new Font("Segoe UI", 8.5F),
                 ForeColor = theme.TextMuted,
                 AutoSize = false,
-                BackColor = theme.BgWhite,
+                BackColor = fond,
                 Location = new Point(64, 40)
             };
             card.Controls.Add(descLbl);
@@ -146,7 +153,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 Font = new Font("Consolas", 8F),
                 ForeColor = theme.TextMuted,
                 AutoSize = false,
-                BackColor = theme.BgWhite,
+                BackColor = fond,
                 Location = new Point(20, 118)
             };
             card.Controls.Add(fileLbl);
@@ -157,7 +164,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 Font = new Font("Segoe UI", 8F),
                 ForeColor = theme.TextMuted,
                 AutoSize = true,
-                BackColor = theme.BgWhite,
+                BackColor = fond,
                 Location = new Point(20, 140)
             };
             card.Controls.Add(lastRunLabel);
@@ -176,18 +183,21 @@ namespace FlorenceDore.Connecteur.App.UI
 
             FlatButton btnRef = button;
             Label lastRunRef = lastRunLabel;
-            // Écart avec Plastem : le nom de fichier s'arrête avant « dernière exécution » (coupé par « … »),
-            // sinon un nom long chevauche ce libellé.
+            // Disposition verticale (03/12/2026, 4 cartes par ligne) : icône et dernière exécution en haut, puis titre
+            // et description sur toute la largeur, nom de l'onglet, bouton. Textes trop longs coupés par « … ».
+            titleLbl.AutoEllipsis = true;
+            descLbl.AutoEllipsis = true;
             fileLbl.AutoEllipsis = true;
             void Disposer()
             {
                 int w = card.Width;
                 int h = card.Height;
-                titleLbl.SetBounds(64, 18, Math.Max(w - 84, 10), 22);
-                descLbl.SetBounds(64, 42, Math.Max(w - 84, 10), 36);
-                fileLbl.SetBounds(20, h - 80, Math.Max(w - 40 - lastRunRef.Width - 12, 10), 16);
-                lastRunRef.Location = new Point(w - lastRunRef.Width - 20, h - 80);
-                btnRef.SetBounds(20, h - 54, Math.Max(w - 40, 10), 38);
+                int largeur = Math.Max(w - 40, 10);
+                lastRunRef.Location = new Point(w - lastRunRef.Width - 20, 20 + (36 - lastRunRef.Height) / 2);
+                titleLbl.SetBounds(20, 66, largeur, 24);
+                descLbl.SetBounds(20, 92, largeur, Math.Max(h - 84 - 92, 16));
+                fileLbl.SetBounds(20, h - 80, largeur, 16);
+                btnRef.SetBounds(20, h - 54, largeur, 38);
             }
             card.SizeChanged += (s, e) => Disposer();
             lastRunRef.SizeChanged += (s, e) => Disposer();

@@ -81,6 +81,9 @@ Le moyen d'acheminement des fichiers entre Flowork et le serveur Sage (partage r
 
 Si deux traitements ont lieu dans la même seconde, les noms de fichiers reçoivent un suffixe `_2`, `_3`… (aucun écrasement).
 
+Si l'historique ne peut pas être enregistré (disque plein, droits), le traitement n'est pas en erreur pour autant : le message du résultat et le journal indiquent « historique non enregistré : … » (import et export des factures).
+Les fichiers JSON (paramètres, historique) sont écrits dans un fichier temporaire puis remplacés d'un coup : un arrêt brutal ne laisse jamais un fichier à moitié écrit.
+
 ---
 
 ## 4. Règles générales
@@ -107,7 +110,7 @@ if (existe) fiche.Write();                              // mise à jour
 else { fiche.SetDefault(); fiche.WriteDefault(); }      // création avec les valeurs par défaut Sage
 ```
 
-En cas d'erreur pendant l'écriture, la fiche est relue (`Read()`) pour annuler les modifications non enregistrées, et la ligne est rejetée.
+En cas d'erreur pendant l'écriture, la fiche est relue (`Read()`) pour annuler les modifications non enregistrées, et la ligne est rejetée. C'est aussi le cas de la ligne du paramétrage comptable d'un article et du client dont Sage refuse le lieu principal (§ 4.6).
 
 ### 4.2 On écrase
 
@@ -120,7 +123,7 @@ Faits par `ControleLigne`, à partir de la définition des colonnes (`ChampSpec`
 
 - champ obligatoire renseigné ;
 - longueur maximale respectée (**aucune valeur n'est tronquée** : la ligne est rejetée) ;
-- type : entier, nombre décimal, date ;
+- type : entier, nombre décimal (« NaN » et « Infinity » refusés), date ;
 - valeurs autorisées (ex. CT_Type = 0, LI_Principal = 0 ou 1).
 
 Les champs « chaîne alphanumérique majuscules » du dictionnaire (codes, références, numéros de compte) sont **mis en majuscules** à la lecture.
@@ -152,7 +155,7 @@ Pour ne pas créer de doublon, une ligne de l'onglet lieux avec LI_Principal = 1
 2. sinon reprend le lieu principal existant et le met à jour ;
 3. sinon crée le lieu.
 
-Le lieu est ensuite déclaré comme lieu principal du client.
+Le lieu est ensuite déclaré comme lieu principal du client. Si Sage refuse cette désignation, le lieu reste enregistré, le client est relu, et la ligne est rejetée avec « Lieu enregistré, mais désignation comme lieu principal refusée par Sage (…) ».
 
 ### 4.7 Une erreur n'arrête pas l'import
 
@@ -173,9 +176,9 @@ Légende : **Écrit** = envoyé à Sage · **Défaut** = valeur par défaut Sage
 | FA_Type | 0 | FA_Type | FamilleTypeDetail, à la création |
 | FA_Intitule | texte 69, obligatoire | FA_Intitule | Écrit |
 
-Les familles clients sont rangées dans la même table que les familles d'articles (F_FAMILLE), comme le prévoit le dictionnaire ; le suivi de stock n'est pas envoyé (valeur par défaut Sage). Un code présent dans les deux onglets désigne la même fiche Sage : c'est le cas de **INTERCO** dans les fichiers reçus le 20/09/2026. Chaque code est aussi ajouté à la liste de la statistique client « Famille client » (paramètre `StatistiqueFamilleClient`), si elle existe dans Sage. Le client est rattaché à sa famille par la colonne facultative FA_CodeFamille de l'onglet clients (§ 5.3).
+Les familles clients sont rangées dans la même table que les familles d'articles (F_FAMILLE), comme le prévoit le dictionnaire ; le suivi de stock n'est pas envoyé (valeur par défaut Sage). Un code présent dans les deux onglets désigne la même fiche Sage : c'est le cas de **INTERCO** dans les fichiers reçus le 20/09/2026. Chaque code est aussi ajouté à la liste de la statistique client « Famille client » (intitulé fixé dans le code, `Config/IntitulesSage.cs`), si elle existe dans Sage. Le client est rattaché à sa famille par la colonne facultative FA_CodeFamille de l'onglet clients (§ 5.3).
 
-Si la statistique « Famille client » est absente de Sage (ou si `StatistiqueFamilleClient` n'est pas paramétrée), les familles sont tout de même créées, mais l'onglet porte un avertissement (journal, interface, remarque « ATTENTION : … » sur chaque ligne du fichier retour ; les lignes restent OK) : un « OK » ne doit pas masquer que les familles ne pourront être attribuées à aucun client (cas constaté sur la base de test le 30/11/2026).
+Si la statistique « Famille client » est absente de Sage, les familles sont tout de même créées, mais l'onglet porte un avertissement (journal, interface, remarque « ATTENTION : … » sur chaque ligne du fichier retour ; les lignes restent OK) : un « OK » ne doit pas masquer que les familles ne pourront être attribuées à aucun client (cas constaté sur la base de test le 30/11/2026).
 
 ### 5.1 F_FAMILLE_ARTICLES → `IBOFamille3` (Gescom.FactoryFamille, type Détail)
 
@@ -203,7 +206,7 @@ Si la statistique « Famille client » est absente de Sage (ou si `StatistiqueFa
 | AR_TauxTaxe | décimal | — | Non importé (le taux est porté par le code taxe) |
 | AR_CompteComptableVente | texte 13 | Paramétrage comptable vente : CompteG | Le compte doit exister ; vide → défaut |
 
-Le compte et le code taxe sont écrits sur le **paramétrage comptable de vente** de l'article (catégorie `CategorieComptaVente`, ou celle héritée de la famille).
+Le compte et le code taxe sont écrits sur la ligne **« Vente France »** du paramétrage comptable de vente de l'article (paramètre `CategorieComptaVente`, « Vente France » par défaut). La ligne est créée si l'article ne l'a pas ; les autres lignes (Vente CEE, Vente Export…) ne sont jamais modifiées. Catégorie absente de Sage : article rejeté avec « Catégorie comptable de vente « … » inexistante dans Sage ».
 Si l'article est enregistré mais que ce paramétrage échoue, la ligne est rejetée avec « Article enregistré, mais paramétrage comptable en erreur : … ».
 
 > Écart avec le dictionnaire du 16/11 : AR_CodeTaxe y est déclaré numérique, alors qu'un code taxe Sage est un texte (« V20 »). Le connecteur le traite comme un texte.
@@ -226,8 +229,8 @@ Si l'article est enregistré mais que ce paramétrage échoue, la ligne est reje
 | CT_Pays | texte 35 | Adresse.Pays | Doit correspondre à un intitulé de la table des pays Sage (majuscules indifférentes) |
 | CT_Identifiant | texte 25 | CT_Identifiant | Écrit (n° TVA intracommunautaire) |
 | CT_Siret | texte 14 | CT_Siret | Écrit |
-| CT_InformationLibre01 | texte 21 | InfoLibre[`InfoLibreIdFlowork`] | ID Flowork ; jamais effacé si vide |
-| CT_InformationLibre02 à 04 | texte 21 | InfoLibre[`InfoLibreClient2` à `4`] | Écrites si renseignées (vide = valeur Sage conservée). Information libre refusée ou absente de Sage : client importé, remarque sur la ligne |
+| CT_InformationLibre01 | texte 21 | InfoLibre[« ID FLOWORK »] | ID Flowork ; jamais effacé si vide |
+| CT_InformationLibre02 à 04 | texte 21 | InfoLibre[« Information Libre 02 » à « 04 »] | Écrites si renseignées (vide = valeur Sage conservée). Information libre refusée ou absente de Sage : client importé, remarque sur la ligne |
 | CT_Telephone | texte 21 | Telecom.Telephone | Écrit |
 | CT_EMail | texte 69 | Telecom.EMail | Écrit |
 | CT_DateMAJ | date | — | Non importé ; dans le retour = date du traitement |
@@ -327,7 +330,7 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 ### 6.1 Export des factures (6) et factures comptabilisées (7)
 
 - **Quoi** : factures de vente **DO_Type 6** (facture) et **DO_Type 7** (facture comptabilisée), avoirs compris (DO_Provenance 1 ou 2), lues en **SQL lecture seule** (les Objets Métiers n'exposent pas DO_EStatut pour les ventes).
-- **Période** : toutes les factures dont la **date (DO_Date) est dans les 90 derniers jours** (paramètre `JoursExportFactures`, modifiable dans les Paramètres), **renvoyées en entier à chaque export**, qu'elles aient déjà été envoyées ou non (réunion du 01/12/2026) : Flowork reçoit toujours l'état à jour (statut de facture électronique, montant réglé, passage de 6 à 7). La case « Exporter toutes les factures, sans limite de 90 jours » (vue Exports) lève la limite de date.
+- **Période** : toutes les factures dont la **date (DO_Date) est dans les 90 derniers jours** (paramètre `JoursExportFactures`, modifiable dans les Paramètres), **renvoyées en entier à chaque export**, qu'elles aient déjà été envoyées ou non (réunion du 01/12/2026) : Flowork reçoit toujours l'état à jour (statut de facture électronique, montant réglé, passage de 6 à 7). Dans la vue Exports, la période est un intervalle **Du / Au** (date de facture, bornes incluses), pré-rempli avec les 90 derniers jours ; on peut le modifier pour un export manuel ponctuel (l'export automatique utilise toujours les 90 derniers jours).
 - **Fichier** : `DossierSortie\FLORENCE_DORE_EXPORT_FACTURES_<aaaaMMjj_HHmmss>.xlsx` (copie dans `DossierHistorique\Retours`), même structure que l'aller : onglet `F_DOCENTETE` (32 colonnes, DO_Piece = n° de facture Sage, DO_EStatut, totaux, montant réglé…) et onglet `F_DOC_LIGNES VENTES` (13 colonnes). **Exactement les colonnes de l'import, sans colonne ajoutée** (décision du 01/12/2026 : `DO_DateEcheance` et `DL_PieceBL`, ajoutées au départ, ont été retirées ; le lien entre la facture Sage et le document Flowork se fait par `DO_Ref`). La colonne DO_Type porte 6 ou 7. L'échéance (plus proche échéance non réglée, F_DOCREGL) reste lue pour le détail de l'historique. Une colonne absente de la base (selon la version de Sage) est exportée vide.
 - **Formats** : une date vide de Sage (stockée au 01/01/1753, affichée 31/12/1752) est exportée **vide** (ex. DO_DebutPeriod / DO_FinPeriod) ; DO_Heure, stockée « 000HHMMSS » par Sage, est exportée « HH:mm:ss », comme dans le fichier retour de l'import (corrigé après le premier export réel du 30/11/2026, facture FA202611004).
 - **Plus d'incrémental** (jusqu'au 01/12/2026, une facture n'était renvoyée que si sa signature changeait) : `DossierHistorique\Etat\export_factures.json` ne garde plus que l'heure du dernier export (non effacé par « Vider l'historique »).
@@ -352,6 +355,7 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 | `Pays « X » absent de la table des pays Sage.` | Pays mal orthographié ou « À PRÉCISER » | Utiliser l'intitulé exact de la table des pays Sage |
 | `Compte payeur X inexistant dans Sage.` | Payeur absent même après la seconde passe | Envoyer le client payeur |
 | `Client X inexistant dans Sage.` | Contact ou lieu d'un client non créé | Corriger le client, puis renvoyer |
+| `Lieu enregistré, mais désignation comme lieu principal refusée par Sage (…)` | Le lieu est créé ou mis à jour, mais Sage refuse d'en faire le lieu principal | Lire le message de Sage, corriger, puis renvoyer la ligne |
 | `REJET : en-têtes non conformes au dictionnaire…` | Colonne renommée, ajoutée ou déplacée | Revenir au format du dictionnaire |
 | `Document X rejeté : …` | Documents de vente : une erreur sur l'entête ou une ligne rejette tout le document | Corriger la ligne citée, renvoyer le document |
 | `Déjà importé : …` (STATUT `DEJA IMPORTE`, avertissement) | DO_Piece déjà présent dans Sage (BL, ou BL déjà facturé) | Rien à faire : document ignoré. Ne pas renvoyer ; corriger à la main dans Sage si besoin |
@@ -361,6 +365,8 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 | `DO_Type N différent du type de l'entête` | Une ligne n'a pas le même DO_Type (3 ou 6) que son entête | Aligner l'entête et ses lignes |
 | `Information libre de document « … » introuvable dans Sage` | Information libre de document non créée | La créer dans les Paramètres société, ou corriger son intitulé dans les Paramètres |
 | `Sage refuse l'ouverture de la base : elle est utilisée en exclusif…` | Sage ou les Paramètres société ouverts sur le serveur | Les fermer, puis relancer |
+| `Mot de passe chiffré sur un autre poste (ou modifié à la main)…` | `parametres.json` copié d'un autre poste, ou mot de passe chiffré modifié dans le fichier | Ressaisir le mot de passe dans Paramètres, puis enregistrer |
+| `Lecture SQL de Sage impossible (…) : existence des clients et des articles non contrôlée en simulation.` (avertissement, documents de vente) | Connexion SQL impossible pendant une simulation | Vérifier la connexion (Paramètres > **Tester la connexion SQL**) |
 | Autre message | Refus de Sage (Objets Métiers) | Lire le message, corriger la donnée |
 
 ---
@@ -387,21 +393,18 @@ Les paramètres sont communs à la console et à l'interface, dans un fichier JS
 | DossierLogs | Oui | `C:\Echanges\Flowork\Logs` | Journaux |
 | DossierHistorique | Oui | `C:\Echanges\Flowork\Historique` | Historique des traitements + copies des fichiers retour |
 | NomFichier | Oui | `FLORENCE_DORE_IMPORT_SAGE.xlsx` | Nom fixe du classeur |
-| InfoLibreIdFlowork | Oui | `ID FLOWORK` | Info libre client qui reçoit l'ID Flowork |
 | CompteVenteDefaut | Oui | `70710000` | Compte de vente par défaut |
-| StatistiqueFamilleClient | Non | `Famille client` | Intitulé de la statistique client Sage qui reçoit la famille du client (FA_CodeFamille) |
-| CategorieComptaVente | Non | (vide) | Catégorie comptable de vente des articles |
+| CategorieComptaVente | Non | `Vente France` | Ligne du paramétrage comptable de vente des articles qui reçoit le compte et le code taxe ; vide = `Vente France` |
 | SqlServeur / SqlBase | Non | (vides) | Lecture SQL de Sage (lecture seule) pour LI_No et CT_No. Vides = déduits du fichier .gcm (ligne `ServeurSQL=` et nom du fichier, ex. `RAPX01125\SAGE100` / `FLORENCE_DORE`) ; à saisir seulement si le .gcm ne les donne pas |
 | SqlUtilisateur / SqlMotDePasseChiffre | Non | (vide) | Vide = authentification Windows du compte qui lance le connecteur ; sinon compte SQL en lecture seule, mot de passe chiffré (DPAPI) |
 | AutomatisationDesactivee | Non | `false` | `true` = la console lancée par le Planificateur ne fait rien. **Plus réglée dans l'interface** depuis le 01/12/2026 (tâche planifiée à définir dans une étape ultérieure) ; modifiable dans le fichier |
 | IntervalleImportMinutes | Non | `15` | Fréquence prévue de l'import automatique (information ; plus affichée dans l'interface) |
 | ExportAutomatique / ExportToutesLesHeures / ExportHeure | — | `true` / `0` / `18:00` | Export automatique des factures par la console : toutes les N heures si ExportToutesLesHeures > 0, sinon une fois par jour à partir de ExportHeure. Plus réglés dans l'interface |
-| JoursExportFactures | Non | `90` | Période d'export des factures en jours (§ 6.1) ; 0 ou absent = 90. Modifiable dans les Paramètres |
-| InfoLibreDonneurOrdre1 / InfoLibreDonneurOrdre2 / InfoLibreEmailDonneurOrdre / InfoLibreDocument4 | Non | `Donneur Ordre 1` / `Donneur Ordre 2` / `Email Donneur Ordre` / `DO Info libre 04` | Intitulés des informations libres de document Sage qui reçoivent DO_InformationLibre01 à 04 |
-| InfoLibreClient2 / InfoLibreClient3 / InfoLibreClient4 | Non | `Information libre 2` / `3` / `4` | Intitulés des informations libres client Sage qui reçoivent CT_InformationLibre02 à 04 (**à aligner sur les intitulés réels de FLORENCE_DORE**) |
-| PrefixePieceFlowork | Non | (vide) | Préfixe attendu des n° de pièce Flowork (ex. `FW`) : alerte dans la remarque s'il manque, sans rejet |
+| JoursExportFactures | Non | `90` | Période d'export des factures en jours (§ 6.1), de 1 à 3650 ; 0, absent ou hors limites = 90. Modifiable dans les Paramètres (valeur hors limites refusée à l'enregistrement) |
 
-Le mot de passe est chiffré pour la machine : un fichier copié sur un autre poste demande de ressaisir le mot de passe.
+Le mot de passe est chiffré pour la machine : un fichier copié sur un autre poste demande de ressaisir le mot de passe (message « Mot de passe chiffré sur un autre poste… »).
+
+**Fichier illisible** (JSON abîmé ou mal modifié à la main) : l'interface s'ouvre avec les valeurs par défaut et le signale au démarrage. À l'enregistrement, elle demande confirmation et garde une copie de l'ancien fichier (`parametres.json.illisible`). La console s'arrête avec le code 2.
 Utiliser la **base de test** tant que la recette n'est pas validée.
 
 ---
@@ -412,7 +415,7 @@ Utiliser la **base de test** tant que la recette n'est pas validée.
 
 - Windows avec Sage 100c v12 et les Objets Métiers installés (serveur Sage de Florence Doré).
 - Runtime **.NET 10 Desktop, x86** (`windowsdesktop-runtime-10.x-win-x86`).
-- Information libre client `InfoLibreIdFlowork` créée **à l'identique** sur la base de test et sur la base de production.
+- Informations libres créées **à l'identique** (intitulés fixés dans le code, `Config/IntitulesSage.cs`) : clients « ID FLOWORK », « Information Libre 02 », « 03 », « 04 » ; documents « Donneur Ordre 1 », « Donneur Ordre 2 », « Email Donneur Ordre », « DO Info libre 04 » ; statistique client « Famille client », sur la base de test et sur la base de production. Ces intitulés ne se règlent plus dans l'interface ni dans `parametres.json` (03/12/2026).
 - Dossiers d'échange créés et accessibles en écriture.
 
 ### 9.2 Compilation
@@ -435,7 +438,7 @@ FlorenceDore.Connecteur.exe --export-factures   export des factures 6 et 7 des 9
 | Code de sortie | Signification |
 | --- | --- |
 | 0 | Traitement terminé, ou aucun fichier à traiter |
-| 1 | Erreur bloquante (ex. ouverture de Sage impossible) : voir le journal |
+| 1 | Erreur bloquante (ex. ouverture de Sage impossible) ou erreur inattendue (« ERREUR : … » sur la sortie d'erreur) : voir le journal |
 | 2 | Configuration invalide |
 
 **Automatisation** : dans le Planificateur de tâches Windows, créer une tâche qui lance `FlorenceDore.Connecteur.exe` toutes les `IntervalleImportMinutes` minutes, avec un compte qui a accès à Sage et aux dossiers d'échange, « exécuter même si l'utilisateur n'est pas connecté ». L'interface n'a pas besoin d'être ouverte ; les traitements automatiques apparaissent dans son historique (mention « automatique » sous le nom du fichier). **Réunion du 01/12/2026 : la tâche planifiée n'est pas mise en place pour l'instant** ; sa fréquence et son organisation seront définies dans une étape ultérieure, après validation du fonctionnement manuel. La carte Automatisation a été retirée des Paramètres ; pour suspendre la console, mettre `AutomatisationDesactivee` à `true` dans le fichier de paramètres.
@@ -450,13 +453,16 @@ Fenêtre 1240 × 840 (minimum 1080 × 720) ; seule la couleur de marque (`Brand`
 | --- | --- |
 | Sidebar | Pastille « FLORENCE DORÉ — Connecteur Sage V12 », navigation **Imports / Exports / Paramètres**, version et logo Altaïs en bas |
 | En-tête | Titre de la vue suivi de la mention **« Altaïs – Tout pour la gestion »** (toutes les vues), sous-titre ; recherche dans l'historique (vue Imports) |
-| Imports | Cartes dans l'ordre imposé : **Import complet**, Familles clients, Comptes clients, Contacts, Lieux de livraison, Familles articles, Articles, Documents de vente (entêtes et lignes : bons de livraison type 3 et factures type 6). **Lancer l'import** ouvre le choix du fichier sur le dossier d'entrée. Puis « Exécutions récentes » : ouvrir le détail, exporter les lignes en CSV, supprimer, vider l'historique |
-| Détail d'exécution | Ouvert automatiquement à la fin d'un import : tuiles Lignes / Créées / Mises à jour / Erreurs (filtres), recherche, choix des colonnes (selon l'onglet ; pour l'import complet : onglet, clé, libellé), pagination, export CSV, détail d'erreur ; colonnes manquantes / inconnues si les en-têtes sont rejetés |
-| Exports | Carte « Fichier de retour Flowork » (dossier d'export, dernier retour) ; carte « Factures et factures comptabilisées » (types 6 et 7 ; période exportée, date du dernier export, case « Exporter toutes les factures, sans limite de 90 jours », **Générer l'export**) ; exécutions récentes des fichiers renvoyés (retours d'import et exports de factures) : ouvrir (Excel), redéposer dans le dossier d'export, supprimer |
-| Paramètres | Environnement (lecture seule) ; Connexion Sage + **Tester la connexion** ; Connexion SQL en lecture seule + **Tester la connexion SQL** ; dossiers d'échange (Parcourir…) ; règles d'import et d'export (dont informations libres de document 1 à 4, informations libres client 2 à 4, période d'export des factures et préfixe des pièces Flowork) ; **Enregistrer les paramètres** ; thème ; À propos Altaïs |
+| Imports | Cartes dans l'ordre imposé : **Import complet**, Familles clients, Comptes clients, Contacts, Lieux de livraison, Familles articles, Articles, Documents de vente (entêtes et lignes : bons de livraison type 3 et factures type 6). **Lancer l'import** ouvre le choix du fichier sur le dossier d'entrée. 2 lignes de 4 cartes, l'import complet sur fond violet clair. Puis « Exécutions récentes » : recherche (à côté de « Vider l'historique »), ouvrir le détail, exporter les lignes en CSV, supprimer, vider l'historique |
+| Détail d'exécution | Ouvert automatiquement à la fin d'un import : tuiles Lignes / Créées / Mises à jour / Erreurs (filtres), recherche, choix des colonnes (selon l'onglet ; pour l'import complet : onglet, clé, libellé), pagination, export CSV, détail d'erreur ; colonnes manquantes / inconnues si les en-têtes sont rejetés. **Double-clic sur un document** (bon de livraison ou facture créé ou mis à jour, hors simulation) : l'ouvre dans Sage avec `GecoMaes.exe "<base .gcm>" -cmd="Document.Show(Type=…,Piece='…')"` (GecoMaes.exe cherché dans Program Files\Sage ; Sage demande le mot de passe s'il n'est pas ouvert, le connecteur ne le transmet jamais). Type 6 = `FactureClient` (vérifié) ; type 3 = `BonLivraisonClient` (à confirmer) — `Services/OuvertureSage.cs` |
+| Exports | Carte « Factures et factures comptabilisées » (types 6 et 7 ; icône dossier en haut à droite pour ouvrir le dossier d'export ; période exportée Du / Au pré-remplie avec les 90 derniers jours, date du dernier export affichée en information, **Générer l'export**) ; exécutions récentes des fichiers renvoyés (retours d'import et exports de factures) : ouvrir (Excel), redéposer dans le dossier d'export, supprimer |
+| Paramètres | Environnement (lecture seule) ; Connexion Sage + **Tester la connexion** ; Connexion SQL en lecture seule + **Tester la connexion SQL** ; dossiers d'échange (Parcourir…) ; règles d'import et d'export (nom du fichier Flowork, compte de vente par défaut, catégorie comptable de vente, correspondance des codes taxe, période d'export des factures) ; **Enregistrer les paramètres** ; thème ; À propos Altaïs |
 | Pied de page | Pastille d'état, texte de statut, barre de progression de l'import en cours |
 
 Un seul import à la fois : pendant le traitement, les boutons et la navigation sont désactivés.
+Pendant un import ou un export, la fenêtre ne peut pas être fermée (message « Un traitement est en cours dans Sage… ») et l'historique ne peut être ni supprimé ni vidé.
+« Vider l'historique » annonce le nombre total d'exécutions supprimées (imports et exports).
+Une erreur qui arrête le traitement s'affiche dans un message (« Import impossible : … », « Export des factures impossible : … »). Un export CSV vers un fichier ouvert dans Excel affiche un message au lieu d'échouer. Une erreur inattendue de l'interface est affichée, et l'application reste ouverte.
 Le thème choisi est mémorisé dans `ui-theme.txt` à côté de l'exécutable.
 
 ### 9.5 Première mise en route conseillée
@@ -575,7 +581,7 @@ Non testé ici, faute de base Sage ouverte par les Objets Métiers sur ce poste 
 1. **Services et types de contacts** : le rang 1 / 2 / 3 doit correspondre à Facturation / Comptabilité / Autre dans les paramètres du dossier.
 2. **Code taxe** : si `param.Taxe[1] = …` ne compile pas, écrire `param.set_Taxe(1, …)`.
 3. **Compte de vente par défaut** : 707100 doit exister dans le plan comptable (Florence Doré utilise des comptes sur 8 chiffres). Sinon, les articles sans compte seront rejetés.
-4. **Catégorie comptable de vente** : un article créé doit hériter d'un paramétrage de vente de sa famille ; sinon renseigner `CategorieComptaVente`.
+4. **Catégorie comptable de vente** : la catégorie « Vente France » (ou celle saisie dans `CategorieComptaVente`) doit exister dans Paramètres société > Comptabilité > Catégories comptables.
 5. **Table des pays** : les intitulés Sage doivent correspondre aux pays envoyés par Flowork (FRANCE, ITALIE…).
 6. **Lieu principal** : après import, chaque client doit avoir un seul lieu principal, à l'adresse envoyée.
 
@@ -586,7 +592,7 @@ Non testé ici, faute de base Sage ouverte par les Objets Métiers sur ce poste 
 - La simulation ne contrôle pas ce qui dépend de Sage (familles, comptes, pays, clients existants) ; pour les documents de vente, elle contrôle clients, articles, lieux et doublons si la lecture SQL est configurée.
 - **Dates de période des documents (DO_DebutPeriod / DO_FinPeriod)** : présentes dans la base SQL V12 mais **absentes de l'interop Objets Métiers V12.0** du poste de développement (vérifié par réflexion le 27/11/2026, comme DO_EStatut). Le connecteur tente de les écrire par nom ; si les Objets Métiers du serveur ne les exposent pas, le BL est créé sans elles, avec une remarque. C'est l'un des trois champs transmis dans la facture électronique : **décision à prendre par Altaïs** (mise à jour des Objets Métiers, écriture SQL contrôlée, ou saisie manuelle).
 - Paramétrage Sage à faire une fois avant les documents : informations libres de document « Donneur Ordre 1 », « Donneur Ordre 2 », « Email Donneur Ordre », « DO Info libre 04 » (69 caractères) ; informations libres client 2 à 4 (intitulés à reporter dans les Paramètres) ; vérifier les périodicités d'indice 1 et 2 et l'ordre des catégories comptables de vente (1 France, 2 CEE, 3 Export).
-- Tranchés le 01/12/2026 : infos libres de document à 69 caractères, DO_InformationLibre04 importée, aucune colonne ajoutée à l'export, périmètre de l'export (6 et 7 sur 90 jours, tout renvoyé), BL (3) et factures (6) importés. Restent à confirmer : compte de vente par défaut (70710000 à aligner sur le compte réel de Sage), préfixe de numérotation Flowork, nom de la colonne N_CatTarif (elle alimente la catégorie comptable : « N_CatCompta » serait plus juste).
+- Tranchés le 01/12/2026 : infos libres de document à 69 caractères, DO_InformationLibre04 importée, aucune colonne ajoutée à l'export, périmètre de l'export (6 et 7 sur 90 jours, tout renvoyé), BL (3) et factures (6) importés. Restent à confirmer : compte de vente par défaut (70710000 à aligner sur le compte réel de Sage), nom de la colonne N_CatTarif (elle alimente la catégorie comptable : « N_CatCompta » serait plus juste).
 
 ---
 

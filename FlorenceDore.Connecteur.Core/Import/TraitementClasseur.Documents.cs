@@ -92,9 +92,8 @@ namespace FlorenceDore.Connecteur.Import
             List<Document> documents = Regrouper(entetes, lignes);
 
             DocumentVenteImport.ContexteSql sql = ChargerContexteSql(resEntetes, simulation);
-            if (simulation) ControlerExistenceSimulation(classeur, documents, resEntetes);
+            if (simulation) ControlerExistenceSimulation(classeur, documents, resEntetes, sql);
 
-            string prefixe = (_p.PrefixePieceFlowork ?? string.Empty).Trim();
             int numero = 0;
             int total = documents.Count;
             var crees = new List<Document>();
@@ -102,8 +101,6 @@ namespace FlorenceDore.Connecteur.Import
             {
                 numero++;
                 if (numero == 1 || numero % 5 == 0) SignalerDocuments(progression, numero, total, null);
-                if (prefixe.Length > 0 && document.Piece != null && !document.Piece.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
-                    document.Remarques.Add("N° de pièce sans le préfixe Flowork attendu (« " + prefixe + " »)");
 
                 if (!document.Valide)
                 {
@@ -295,23 +292,26 @@ namespace FlorenceDore.Connecteur.Import
         /// <summary>
         /// Simulation : existence des clients, articles et lieux, et doublons, en lecture SQL seule. Les clients et
         /// articles présents dans le même fichier comptent comme existants (ils seraient créés avant les documents).
+        /// Pièces et lieux : ceux déjà lus par ChargerContexteSql (<paramref name="sql"/>).
         /// </summary>
-        private void ControlerExistenceSimulation(XLWorkbook classeur, List<Document> documents, ResultatOnglet resEntetes)
+        private void ControlerExistenceSimulation(XLWorkbook classeur, List<Document> documents, ResultatOnglet resEntetes,
+                                                  DocumentVenteImport.ContexteSql sql)
         {
-            if (!_p.SqlConfiguree) return;
-            HashSet<string> clients, articles, pieces;
-            Dictionary<string, string> lieux;
+            if (sql == null) return; // lecture SQL non configurée ou impossible : déjà signalé par ChargerContexteSql
+            HashSet<string> clients, articles;
             try
             {
                 clients = SageSql.NumerosClients(_p);
                 articles = SageSql.ReferencesArticles(_p);
-                pieces = SageSql.PiecesVenteConnues(_p);
-                lieux = SageSql.IntitulesLieux(_p);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return; // déjà signalé par ChargerContexteSql
+                AvertirDocuments(resEntetes, "Lecture SQL de Sage impossible (" + ex.Message
+                    + ") : existence des clients et des articles non contrôlée en simulation.");
+                return;
             }
+            HashSet<string> pieces = sql.PiecesConnues;
+            Dictionary<string, string> lieux = sql.IntitulesLieux;
             clients.UnionWith(ValeursColonne(classeur, Onglets.Clients, "CT_Num"));
             articles.UnionWith(ValeursColonne(classeur, Onglets.Articles, "AR_Ref"));
 

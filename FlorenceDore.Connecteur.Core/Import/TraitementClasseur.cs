@@ -33,7 +33,8 @@ namespace FlorenceDore.Connecteur.Import
     /// <summary>
     /// Traite le classeur Flowork : onglets dans l'ordre, contrôle puis import ligne par ligne,
     /// fichier retour (Sortie + archive), archivage du fichier reçu, enregistrement dans l'historique.
-    /// Ne lève pas d'exception : une erreur bloquante est rendue dans l'entrée d'historique (statut Erreur).
+    /// Ne lève pas d'exception : une erreur bloquante est rendue dans l'entrée d'historique (statut Erreur), un historique
+    /// non enregistré dans son message. Seul un dossier des journaux inaccessible remonte (filet de la console et de l'interface).
     /// </summary>
     public sealed partial class TraitementClasseur
     {
@@ -61,7 +62,7 @@ namespace FlorenceDore.Connecteur.Import
                 new ContactImport(),
                 new LieuLivraisonImport(),
                 new FamilleArticleImport(),
-                new ArticleImport(p.CompteVenteDefaut, p.CategorieComptaVente, p.CodeTaxeSage)
+                new ArticleImport(p.CompteVenteDefaut, p.CategorieComptaVenteEffective, p.CodeTaxeSage)
             };
         }
 
@@ -137,7 +138,18 @@ namespace FlorenceDore.Connecteur.Import
             }
 
             entree.Fin = DateTime.Now;
-            _historique.Enregistrer(entree);
+            try
+            {
+                _historique.Enregistrer(entree);
+            }
+            catch (Exception ex)
+            {
+                // Dossier d'historique inaccessible : signalé dans le résultat, sans lever d'exception
+                // (la console enchaîne l'export des factures du même passage).
+                entree.Message = (string.IsNullOrEmpty(entree.Message) ? "" : entree.Message + " ; ")
+                    + "historique non enregistré : " + ex.Message;
+                _journal.Ecrire("ERREUR : historique non enregistré : " + ex.Message);
+            }
             _journal.Ecrire(entree.TotalDejaImportes > 0
                 ? string.Format("Fin du traitement : {0} OK, {1} déjà importé(s), {2} rejet(s).", entree.TotalOk, entree.TotalDejaImportes, entree.TotalRejets)
                 : string.Format("Fin du traitement : {0} OK, {1} rejet(s).", entree.TotalOk, entree.TotalRejets));

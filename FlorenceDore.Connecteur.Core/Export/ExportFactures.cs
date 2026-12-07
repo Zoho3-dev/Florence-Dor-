@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -10,6 +11,7 @@ using FlorenceDore.Connecteur.Config;
 using FlorenceDore.Connecteur.Historique;
 using FlorenceDore.Connecteur.Import;
 using FlorenceDore.Connecteur.Sage;
+using Microsoft.Data.SqlClient;
 
 namespace FlorenceDore.Connecteur.Export
 {
@@ -89,6 +91,25 @@ namespace FlorenceDore.Connecteur.Export
         /// <param name="sansLimiteDeDate">Toutes les factures (6 et 7) de Sage, au lieu des N derniers jours.</param>
         public EntreeHistorique Executer(bool automatique, bool sansLimiteDeDate)
         {
+            DateTime? du = sansLimiteDeDate ? (DateTime?)null : DateTime.Today.AddDays(-_p.JoursExportFacturesEffectif);
+            return Executer(automatique, du, null);
+        }
+
+        /// <summary>Période par défaut de l'export : les N derniers jours (paramètre JoursExportFactures), jusqu'à aujourd'hui.</summary>
+        public static DateTime DebutParDefaut(Parametres p)
+        {
+            return DateTime.Today.AddDays(-p.JoursExportFacturesEffectif);
+        }
+
+        /// <param name="automatique">Lancé par le Planificateur de tâches (sinon manuel).</param>
+        /// <param name="du">Première date de facture exportée (incluse) ; null = sans limite basse.</param>
+        /// <param name="au">Dernière date de facture exportée (incluse) ; null = sans limite haute.</param>
+        public EntreeHistorique Executer(bool automatique, DateTime? du, DateTime? au)
+        {
+            if (du.HasValue) du = du.Value.Date;
+            if (au.HasValue) au = au.Value.Date;
+            if (du.HasValue && au.HasValue && du.Value > au.Value)
+                throw new ArgumentException("La date de début de la période est postérieure à la date de fin.");
             DateTime debut = DateTime.Now;
             var entree = new EntreeHistorique
             {
@@ -107,14 +128,10 @@ namespace FlorenceDore.Connecteur.Export
                 if (!_p.SqlConfiguree)
                     throw new InvalidOperationException("Lecture SQL de Sage non configurée (Paramètres > Connexion SQL) : l'export des factures lit le statut de facture électronique en SQL.");
 
-                int jours = _p.JoursExportFacturesEffectif;
-                DateTime? depuis = sansLimiteDeDate ? (DateTime?)null : debut.Date.AddDays(-jours);
-                string periode = depuis.HasValue
-                    ? "du " + depuis.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + " à aujourd'hui (" + jours + " derniers jours)"
-                    : "de toutes dates (sans limite)";
+                string periode = LibellePeriode(du, au);
                 _journal.Ecrire(Libelle + " — factures (6) et factures comptabilisées (7) " + periode + " — base " + _p.NomBase);
 
-                List<Dictionary<string, object>> entetes = LireEntetes(depuis);
+                List<Dictionary<string, object>> entetes = LireEntetes(du, au);
 
                 var resEntetes = new ResultatOnglet { Onglet = Onglets.DocumentsVente, Libelle = "Factures (entêtes)", Statut = StatutOnglet.Succes };
                 var resLignes = new ResultatOnglet { Onglet = Onglets.LignesVente, Libelle = "Factures (lignes)", Statut = StatutOnglet.Succes };
@@ -128,7 +145,7 @@ namespace FlorenceDore.Connecteur.Export
                 }
                 else
                 {
-                    List<Dictionary<string, object>> lignes = LireLignes(depuis, new HashSet<string>(entetes.Select(Cle), StringComparer.OrdinalIgnoreCase));
+                    List<Dictionary<string, object>> lignes = LireLignes(du, au, new HashSet<string>(entetes.Select(Cle), StringComparer.OrdinalIgnoreCase));
                     string nom = "FLORENCE_DORE_EXPORT_FACTURES_" + debut.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".xlsx";
                     entree.Fichier = nom;
                     entree.FichierRetour = _historique.CheminArchiveRetour(nom);
@@ -171,7 +188,17 @@ namespace FlorenceDore.Connecteur.Export
             }
 
             entree.Fin = DateTime.Now;
-            _historique.Enregistrer(entree);
+            try
+            {
+                _historique.Enregistrer(entree);
+            }
+            catch (Exception ex)
+            {
+                // Comme pour l'import : signalé dans le résultat, sans lever d'exception.
+                entree.Message = (string.IsNullOrEmpty(entree.Message) ? "" : entree.Message + " ; ")
+                    + "historique non enregistré : " + ex.Message;
+                _journal.Ecrire("ERREUR : historique non enregistré : " + ex.Message);
+            }
             return entree;
         }
 
@@ -180,10 +207,42 @@ namespace FlorenceDore.Connecteur.Export
         /// l'onglet F_DOCENTETE. Une colonne absente de la base (champs de facture électronique selon la version de
         /// Sage) est renvoyée vide.
         /// </summary>
-        private List<Dictionary<string, object>> LireEntetes(DateTime? depuis)
+        private List<Dictionary<string, object>> LireEntetes(DateTime? du, DateTime? au)
         {
             return SageSql.Requete(_p, RequeteEntetes(SageSql.ColonnesTable(_p, "F_DOCENTETE"), SageSql.ColonnesTable(_p, "F_DOCREGL"),
-                                                      _p.InfosLibresDocumentEffectives, TypesExportes, depuis));
+                                                      _p.InfosLibresDocumentEffectives, TypesExportes, du, au),
+                                   ParametresDates(du, au));
+        }
+
+        /// <summary>Période en clair pour le journal et le message (« du 04/09/2026 au 03/12/2026 »).</summary>
+        public static string LibellePeriode(DateTime? du, DateTime? au)
+        {
+            string f(DateTime d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            if (!du.HasValue && !au.HasValue) return "de toutes dates (sans limite)";
+            if (!du.HasValue) return "jusqu'au " + f(au.Value);
+            return "du " + f(du.Value) + " au " + f(au ?? DateTime.Today);
+        }
+
+        /// <summary>
+        /// Filtre SQL de la date de facture (alias <paramref name="alias"/>) : DO_Date ≥ @du et &lt; @au.
+        /// Les valeurs sont données par <see cref="ParametresDates"/>.
+        /// </summary>
+        private static string FiltreDates(string alias, DateTime? du, DateTime? au)
+        {
+            return (du.HasValue ? " AND " + alias + ".DO_Date >= @du" : string.Empty)
+                 + (au.HasValue ? " AND " + alias + ".DO_Date < @au" : string.Empty);
+        }
+
+        /// <summary>
+        /// Valeurs de @du et @au pour <see cref="FiltreDates"/>. Bornes incluses : @au est le lendemain de la date de fin
+        /// (une facture datée du jour de fin à 14 h reste dans la période).
+        /// </summary>
+        private static SqlParameter[] ParametresDates(DateTime? du, DateTime? au)
+        {
+            var parametres = new List<SqlParameter>();
+            if (du.HasValue) parametres.Add(new SqlParameter("@du", SqlDbType.DateTime) { Value = du.Value.Date });
+            if (au.HasValue) parametres.Add(new SqlParameter("@au", SqlDbType.DateTime) { Value = au.Value.Date.AddDays(1) });
+            return parametres.ToArray();
         }
 
         /// <summary>DO_Type des factures exportées : 6 = facture, 7 = facture comptabilisée (avoirs compris).</summary>
@@ -197,14 +256,8 @@ namespace FlorenceDore.Connecteur.Export
             return "IN (" + string.Join(", ", types.Select(t => t.ToString(CultureInfo.InvariantCulture))) + ")";
         }
 
-        /// <summary>Date au format SQL Server non ambigu (aaaammjj), calculée par le connecteur (jamais saisie).</summary>
-        private static string DateSql(DateTime date)
-        {
-            return "'" + date.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "'";
-        }
-
         /// <summary>Requête des entêtes des types de document de vente demandés, selon les colonnes présentes dans la base.</summary>
-        internal static string RequeteEntetes(HashSet<string> colonnes, HashSet<string> reglements, string[] infosLibres, int[] types, DateTime? depuis)
+        internal static string RequeteEntetes(HashSet<string> colonnes, HashSet<string> reglements, string[] infosLibres, int[] types, DateTime? du, DateTime? au)
         {
             var select = new List<string>();
             foreach (ChampSpec champ in DocumentVenteImport.ChampsEntete)
@@ -227,23 +280,24 @@ namespace FlorenceDore.Connecteur.Export
 
             return "SELECT " + string.Join(", ", select)
                 + " FROM F_DOCENTETE e WHERE e.DO_Domaine = 0 AND e.DO_Type " + FiltreTypes(types)
-                + (depuis.HasValue ? " AND e.DO_Date >= " + DateSql(depuis.Value) : string.Empty)
+                + FiltreDates("e", du, au)
                 + " ORDER BY e.DO_Date, e.DO_Piece";
         }
 
         /// <summary>Lignes des factures envoyées (clé type|pièce), aux colonnes de l'onglet F_DOC_LIGNES VENTES, plus DL_PieceBL.</summary>
-        private List<Dictionary<string, object>> LireLignes(DateTime? depuis, HashSet<string> cles)
+        private List<Dictionary<string, object>> LireLignes(DateTime? du, DateTime? au, HashSet<string> cles)
         {
-            return SageSql.Requete(_p, RequeteLignes(SageSql.ColonnesTable(_p, "F_DOCLIGNE"), TypesExportes, depuis))
+            return SageSql.Requete(_p, RequeteLignes(SageSql.ColonnesTable(_p, "F_DOCLIGNE"), TypesExportes, du, au),
+                                   ParametresDates(du, au))
                 .Where(l => cles.Contains(Cle(l)))
                 .ToList();
         }
 
         /// <summary>
         /// Requête des lignes des types de document de vente demandés, selon les colonnes présentes dans la base ;
-        /// limitée aux documents dont l'entête est datée à partir de <paramref name="depuis"/> (si renseignée).
+        /// limitée aux documents dont l'entête est datée entre <paramref name="du"/> et <paramref name="au"/> (si renseignées).
         /// </summary>
-        internal static string RequeteLignes(HashSet<string> colonnes, int[] types, DateTime? depuis)
+        internal static string RequeteLignes(HashSet<string> colonnes, int[] types, DateTime? du, DateTime? au)
         {
             var select = DocumentVenteImport.ChampsLignes
                 .Select(c => colonnes.Contains(c.Nom) ? "l.[" + c.Nom + "] AS [" + c.Nom + "]" : "NULL AS [" + c.Nom + "]")
@@ -252,9 +306,9 @@ namespace FlorenceDore.Connecteur.Export
             string ordre = colonnes.Contains("DL_Ligne") ? "l.DO_Piece, l.DL_Ligne" : "l.DO_Piece";
             return "SELECT " + string.Join(", ", select)
                 + " FROM F_DOCLIGNE l WHERE l.DO_Domaine = 0 AND l.DO_Type " + FiltreTypes(types)
-                + (depuis.HasValue
+                + (du.HasValue || au.HasValue
                     ? " AND EXISTS (SELECT 1 FROM F_DOCENTETE e WHERE e.DO_Domaine = l.DO_Domaine AND e.DO_Type = l.DO_Type"
-                      + " AND e.DO_Piece = l.DO_Piece AND e.DO_Date >= " + DateSql(depuis.Value) + ")"
+                      + " AND e.DO_Piece = l.DO_Piece" + FiltreDates("e", du, au) + ")"
                     : string.Empty)
                 + " ORDER BY " + ordre;
         }

@@ -35,14 +35,16 @@ carte Automatisation retirée (tâche planifiée à définir plus tard). Détail
   `C:\Program Files (x86)\Common Files\Sage\Objets métiers\objets100c.dll` (voir DOCUMENTATION.md § 9.2).
 - Paquets NuGet ClosedXML 0.104.2 et System.Security.Cryptography.ProtectedData (restaurés automatiquement).
 - Dans Sage (base de test ET base de production) : créer l'information libre client
-  qui reçoit l'ID Flowork, avec le nom indiqué dans `InfoLibreIdFlowork`.
+  « ID FLOWORK » qui reçoit l'ID Flowork, et les autres informations libres client et document
+  aux intitulés fixés dans `Config/IntitulesSage.cs`.
 
 ## Configuration
 
 Fichier commun aux deux programmes : `%ProgramData%\Altais\FlorenceDore\parametres.json`
 (créé au premier lancement ; autre emplacement possible avec la variable `FLORENCEDORE_PARAMETRES`).
 Le plus simple est de le remplir depuis l'interface : **Paramètres** > Connexion Sage > **Tester la connexion** > **Enregistrer les paramètres**.
-Le mot de passe Sage y est chiffré (DPAPI, propre au poste).
+Le mot de passe Sage y est chiffré (DPAPI, propre au poste) : un fichier copié d'un autre poste demande de le ressaisir.
+Un fichier illisible n'empêche pas d'ouvrir l'interface : elle le signale, et garde une copie `parametres.json.illisible` à l'enregistrement.
 
 ## Lancement
 
@@ -70,7 +72,10 @@ Déroulé :
    Déposé dans `DossierSortie` (sauf simulation) et conservé dans `DossierHistorique\Retours`.
 6. Import réel complet : le fichier reçu est renommé avec la date et l'heure et déplacé dans `DossierTraite`.
 7. Historique (`DossierHistorique` : un résumé JSON + le détail des lignes par traitement, affiché dans l'interface)
-   et journal texte (`DossierLogs`).
+   et journal texte (`DossierLogs`). Un historique impossible à enregistrer est signalé, sans mettre le traitement en erreur.
+
+Codes de sortie de la console : 0 = terminé ou rien à traiter, 1 = erreur bloquante ou inattendue, 2 = configuration invalide.
+Dans l'interface, la fenêtre ne se ferme pas pendant un import ou un export.
 
 ## Clés de rapprochement
 
@@ -92,8 +97,8 @@ Déroulé :
 3. **Code taxe** : écrit via `param.Taxe[1] = FactoryTaxe.ReadCode(code)` (compile ; à valider sur la base).
 4. **Compte de vente par défaut** : 707100 (dictionnaire) doit exister dans le plan de Florence Doré
    (leurs comptes sont sur 8 chiffres). Sinon, les 17 articles sans compte seront rejetés.
-5. **Catégorie comptable de vente** : vérifier qu'un article créé hérite bien d'un paramétrage de vente de sa famille ;
-   sinon renseigner `CategorieComptaVente`.
+5. **Catégorie comptable de vente** : « Vente France » par défaut (`CategorieComptaVente`) ; elle doit exister dans
+   Paramètres société > Comptabilité > Catégories comptables.
 6. **Pays** : CT_Pays doit correspondre à un intitulé de la table des pays Sage (contrôle sans tenir compte des majuscules).
 7. **LI_No et CT_No** : non exposés par les Objets Métiers, ils sont lus en SQL (lecture seule) et renvoyés dans le fichier retour. Renseigner la connexion SQL dans Paramètres > Connexion SQL, puis **Tester la connexion SQL**.
    LI_Commentaire est importé ; N_Expedition et N_Condition prennent la valeur par défaut de Sage.

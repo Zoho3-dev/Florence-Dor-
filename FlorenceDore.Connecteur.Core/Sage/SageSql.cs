@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using FlorenceDore.Connecteur.Config;
 using Microsoft.Data.SqlClient;
 
@@ -92,18 +93,16 @@ namespace FlorenceDore.Connecteur.Sage
         public static HashSet<string> ColonnesTable(Parametres p, string table)
         {
             var colonnes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (SqlConnection connexion = Ouvrir(p))
-            using (var commande = new SqlCommand("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @table", connexion))
-            {
-                commande.Parameters.AddWithValue("@table", table);
-                using (SqlDataReader lecteur = commande.ExecuteReader())
-                    while (lecteur.Read()) colonnes.Add(Texte(lecteur, 0));
-            }
+            Parcourir(p, "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @table",
+                      r => colonnes.Add(Texte(r, 0)), new SqlParameter("@table", table));
             return colonnes;
         }
 
-        /// <summary>Résultat d'une requête de lecture, une ligne par dictionnaire colonne → valeur (DBNull → null).</summary>
-        public static List<Dictionary<string, object>> Requete(Parametres p, string requete)
+        /// <summary>
+        /// Résultat d'une requête de lecture, une ligne par dictionnaire colonne → valeur (DBNull → null).
+        /// Les valeurs variables (dates…) passent par <paramref name="parametres"/>, jamais dans le texte de la requête.
+        /// </summary>
+        internal static List<Dictionary<string, object>> Requete(Parametres p, string requete, params SqlParameter[] parametres)
         {
             var lignes = new List<Dictionary<string, object>>();
             Parcourir(p, requete, r =>
@@ -112,7 +111,7 @@ namespace FlorenceDore.Connecteur.Sage
                 for (int i = 0; i < r.FieldCount; i++)
                     ligne[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
                 lignes.Add(ligne);
-            });
+            }, parametres);
             return lignes;
         }
 
@@ -127,12 +126,14 @@ namespace FlorenceDore.Connecteur.Sage
             return valeurs;
         }
 
-        private static void Parcourir(Parametres p, string requete, Action<SqlDataReader> action)
+        /// <summary>Exécute la requête et appelle <paramref name="action"/> pour chaque ligne lue.</summary>
+        private static void Parcourir(Parametres p, string requete, Action<SqlDataReader> action, params SqlParameter[] parametres)
         {
             using (SqlConnection connexion = Ouvrir(p))
             using (var commande = new SqlCommand(requete, connexion))
             {
                 commande.CommandTimeout = 120;
+                commande.Parameters.AddRange(parametres);
                 using (SqlDataReader lecteur = commande.ExecuteReader())
                     while (lecteur.Read()) action(lecteur);
             }
@@ -141,22 +142,17 @@ namespace FlorenceDore.Connecteur.Sage
         private static Dictionary<string, int> Lire(Parametres p, string requete, Func<SqlDataReader, string> cle, int colonneNumero)
         {
             var numeros = new Dictionary<string, int>();
-            using (SqlConnection connexion = Ouvrir(p))
-            using (var commande = new SqlCommand(requete, connexion))
-            using (SqlDataReader lecteur = commande.ExecuteReader())
+            Parcourir(p, requete, r =>
             {
-                while (lecteur.Read())
-                {
-                    if (lecteur.IsDBNull(colonneNumero)) continue;
-                    numeros[cle(lecteur)] = Convert.ToInt32(lecteur.GetValue(colonneNumero));
-                }
-            }
+                if (!r.IsDBNull(colonneNumero))
+                    numeros[cle(r)] = Convert.ToInt32(r.GetValue(colonneNumero), CultureInfo.InvariantCulture);
+            });
             return numeros;
         }
 
         private static string Texte(SqlDataReader lecteur, int colonne)
         {
-            return lecteur.IsDBNull(colonne) ? string.Empty : Convert.ToString(lecteur.GetValue(colonne));
+            return lecteur.IsDBNull(colonne) ? string.Empty : Convert.ToString(lecteur.GetValue(colonne), CultureInfo.InvariantCulture);
         }
 
         private static SqlConnection Ouvrir(Parametres p)
@@ -183,7 +179,15 @@ namespace FlorenceDore.Connecteur.Sage
             }
 
             var connexion = new SqlConnection(chaine.ConnectionString);
-            connexion.Open();
+            try
+            {
+                connexion.Open();
+            }
+            catch
+            {
+                connexion.Dispose();
+                throw;
+            }
             return connexion;
         }
     }

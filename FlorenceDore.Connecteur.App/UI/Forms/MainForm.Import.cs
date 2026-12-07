@@ -44,7 +44,7 @@ namespace FlorenceDore.Connecteur.App
             if (_navImports != null) _navImports.Enabled = enabled;
             if (_navExports != null) _navExports.Enabled = enabled;
             if (_navSettings != null) _navSettings.Enabled = enabled;
-            if (_headerSearchBox != null) _headerSearchBox.Enabled = enabled;
+            if (_historySearchBox != null) _historySearchBox.Enabled = enabled;
         }
 
         /// <summary>
@@ -140,6 +140,7 @@ namespace FlorenceDore.Connecteur.App
             var progression = new Progress<AvancementTraitement>(a => OnProgress(importName, ordre, a));
 
             EntreeHistorique entree = null;
+            string erreurFatale = null;
             try
             {
                 var parametres = _parametres.Copie();
@@ -160,6 +161,7 @@ namespace FlorenceDore.Connecteur.App
             }
             catch (Exception ex)
             {
+                erreurFatale = ex.Message; // ex. dossier des journaux ou de l'historique inaccessible
                 AppendLog($"Erreur fatale : {ex.Message}", Red);
             }
             finally
@@ -217,6 +219,11 @@ namespace FlorenceDore.Connecteur.App
                     statusLabel.Text = "Import interrompu";
                 }
             }
+
+            // Après la remise en état de l'interface, pour que le message ne s'affiche pas sur un écran figé.
+            if (erreurFatale != null)
+                MessageBox.Show(this, "Import impossible :\n" + erreurFatale, "Import",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         /// <summary>Avancement du moteur : largeur de la barre du pied de page et texte de statut.</summary>

@@ -114,7 +114,7 @@ namespace FlorenceDore.Connecteur.App
             AppView view = _view;
 
             SuspendLayout();
-            Controls.Clear();
+            ViderControles(this);
             ApplyPalette();
             BuildUI(false);
             if (rtf != null) { try { logTextBox.Rtf = rtf; } catch { } }

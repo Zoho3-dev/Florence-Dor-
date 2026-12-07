@@ -33,6 +33,7 @@ namespace FlorenceDore.Connecteur.App.UI
         private readonly List<ImportError> _errors;
         private readonly ColumnValidationResult _columnValidation;
         private readonly string _fileName;
+        private readonly string _fichierGcmSage;
         private readonly bool _dark;
         private StatFilter _filter;
         private string _searchQuery = "";
@@ -56,6 +57,10 @@ namespace FlorenceDore.Connecteur.App.UI
         private bool _syncingPagePicker;
         private Panel _prevPageBtn;
         private Panel _nextPageBtn;
+        /// <summary>Infobulles des boutons de pagination (une seule instance, libérée à la fermeture).</summary>
+        private readonly ToolTip _infoBulles = new ToolTip();
+        /// <summary>Menu « Colonnes » ouvert, libéré à la fermeture du détail s'il est encore affiché.</summary>
+        private ContextMenuStrip _menuColonnes;
 
         private const int PageSize = 15;
 
@@ -105,6 +110,7 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <param name="errors">Erreurs globales éventuelles de l'import.</param>
         /// <param name="initialFilter">Filtre de statut initial (Tous, Créé, Mis à jour, Erreur).</param>
         /// <param name="dark">Indique si le thème sombre est actif.</param>
+        /// <param name="fichierGcmSage">Base Sage (.gcm) : double-clic sur un document pour l'ouvrir dans Sage.</param>
         public RunDrawer(
             Form owner,
             ImportRecord record,
@@ -122,9 +128,11 @@ namespace FlorenceDore.Connecteur.App.UI
             Color bgMuted,
             Color green,
             Color red,
-            ColumnValidationResult columnValidation = null)
+            ColumnValidationResult columnValidation = null,
+            string fichierGcmSage = null)
         {
             _record = record;
+            _fichierGcmSage = fichierGcmSage;
             _kind = kind;
             _rows = rows ?? new List<ImportRowResult>();
             _errors = errors ?? new List<ImportError>();
@@ -211,6 +219,9 @@ namespace FlorenceDore.Connecteur.App.UI
             {
                 _backdropSnapshot?.Dispose();
                 _backdropSnapshot = null;
+                if (_menuColonnes != null && !_menuColonnes.IsDisposed)
+                    _menuColonnes.Dispose();
+                _infoBulles.Dispose();
             };
 
             ResumeLayout(false);
@@ -315,7 +326,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 }
                 using Font gf = new Font("Segoe MDL2 Assets", 9F);
                 using SolidBrush tb = new SolidBrush(hover ? _text : _textMuted);
-                StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 e.Graphics.DrawString("\uE711", gf, tb, r, sf);
             };
             close.Click += (s, e) => Close();
@@ -599,6 +610,8 @@ namespace FlorenceDore.Connecteur.App.UI
                     };
                     wrap.Controls.Add(title);
                     int y = 52;
+                    // Largeur du panneau (host n'est pas encore placé : sa largeur vaut encore 200 px).
+                    int largeurTexte = Math.Max(280, _drawer.Width - PadX * 2 - SystemInformation.VerticalScrollBarWidth);
                     foreach (string msg in fatal)
                     {
                         Label line = new Label
@@ -608,7 +621,7 @@ namespace FlorenceDore.Connecteur.App.UI
                             ForeColor = _text,
                             AutoSize = true,
                             Location = new Point(PadX, y),
-                            MaximumSize = new Size(Math.Max(200, host.Width - PadX * 2), 0),
+                            MaximumSize = new Size(largeurTexte, 0),
                             BackColor = _bg
                         };
                         wrap.Controls.Add(line);
@@ -651,6 +664,7 @@ namespace FlorenceDore.Connecteur.App.UI
             _tableBody.Paint += PaintTableBody;
             _tableBody.MouseMove += TableBody_MouseMove;
             _tableBody.MouseClick += TableBody_MouseClick;
+            _tableBody.MouseDoubleClick += TableBody_MouseDoubleClick;
             _tableBody.MouseLeave += (s, e) =>
             {
                 if (_hoverRowIndex >= 0)
@@ -765,8 +779,7 @@ namespace FlorenceDore.Connecteur.App.UI
         private Panel CreatePagerButton(string glyph, string tooltip, Action onClick)
         {
             Panel btn = new Panel { Size = new Size(32, 28), Cursor = Cursors.Hand, BackColor = _bg };
-            ToolTip tip = new ToolTip();
-            tip.SetToolTip(btn, tooltip);
+            _infoBulles.SetToolTip(btn, tooltip);
             btn.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -782,7 +795,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.DrawPath(pen, path);
                 using Font gf = new Font("Segoe MDL2 Assets", 9F);
                 using SolidBrush tb = new SolidBrush(enabled ? _text : _textMuted);
-                StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 e.Graphics.DrawString(glyph, gf, tb, r, sf);
             };
             btn.MouseEnter += (s, e) => btn.Invalidate();
@@ -897,18 +910,22 @@ namespace FlorenceDore.Connecteur.App.UI
                 }
             }
 
-            if (idx >= 0 && idx < pageRows)
-            {
-                int absolute = _currentPage * PageSize + idx;
-                if (absolute < _visibleRows.Count
-                    && (_visibleRows[absolute].Status == ImportRowStatus.Error
-                        || _visibleRows[absolute].Status == ImportRowStatus.AlreadyImported))
-                {
-                    _tableBody.Cursor = Cursors.Hand;
-                    return;
-                }
-            }
-            _tableBody.Cursor = Cursors.Default;
+            ImportRowResult survolee = RowAt(e.Y);
+            bool cliquable = survolee != null
+                && (survolee.Status == ImportRowStatus.Error
+                    || survolee.Status == ImportRowStatus.AlreadyImported
+                    || PeutOuvrirDansSage(survolee));
+            _tableBody.Cursor = cliquable ? Cursors.Hand : Cursors.Default;
+        }
+
+        /// <summary>
+        /// Ligne de la page affichée sous l'ordonnée <paramref name="y"/> du tableau, ou null dans la zone vide
+        /// sous la dernière ligne (sinon un clic à cet endroit viserait une ligne de la page suivante).
+        /// </summary>
+        private ImportRowResult RowAt(int y)
+        {
+            int index = y / RowHeight;
+            return y >= 0 && index < PageRowCount ? _visibleRows[_currentPage * PageSize + index] : null;
         }
 
         private void TableBody_MouseClick(object sender, MouseEventArgs e)
@@ -916,12 +933,10 @@ namespace FlorenceDore.Connecteur.App.UI
             if (e.Button != MouseButtons.Left)
                 return;
 
-            int idx = e.Y / RowHeight;
-            int absolute = _currentPage * PageSize + idx;
-            if (absolute < 0 || absolute >= _visibleRows.Count)
+            ImportRowResult row = RowAt(e.Y);
+            if (row == null)
                 return;
 
-            ImportRowResult row = _visibleRows[absolute];
             if (row.Status == ImportRowStatus.AlreadyImported)
             {
                 using var info = new ErrorDetailForm($"Déjà importé — ligne {row.LineNumber}",
@@ -935,6 +950,25 @@ namespace FlorenceDore.Connecteur.App.UI
 
             ShowRowErrorPopup(row);
         }
+
+        /// <summary>Double-clic sur un document créé ou mis à jour : l'ouvre dans Sage Gestion commerciale.</summary>
+        private void TableBody_MouseDoubleClick(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left)
+                return;
+
+            ImportRowResult row = RowAt(e.Y);
+            if (row == null || !PeutOuvrirDansSage(row))
+                return;
+
+            string erreur = OuvertureSage.OuvrirDocument(_fichierGcmSage, row);
+            if (erreur != null)
+                MessageBox.Show(this, erreur, "Ouvrir dans Sage", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// <summary>Base Sage connue (pas une simulation) et ligne correspondant à un document présent dans Sage.</summary>
+        private bool PeutOuvrirDansSage(ImportRowResult row) =>
+            _fichierGcmSage != null && OuvertureSage.PeutOuvrir(row);
 
         private void ShowRowErrorPopup(ImportRowResult row)
         {
@@ -964,7 +998,8 @@ namespace FlorenceDore.Connecteur.App.UI
 
         private void ShowColumnPicker(Control anchor)
         {
-            if (_availableColumns.Count == 0)
+            // Un seul menu à la fois : il reste ouvert jusqu'à « Fermer » (AutoClose = false).
+            if (_availableColumns.Count == 0 || (_menuColonnes != null && !_menuColonnes.IsDisposed))
                 return;
 
             ContextMenuStrip menu = new ContextMenuStrip
@@ -1023,14 +1058,18 @@ namespace FlorenceDore.Connecteur.App.UI
             menu.Items.Add(done);
 
             // Ne pas Dispose pendant Closed : WinForms accède encore au menu → ObjectDisposedException.
+            // Détail déjà fermé : plus de BeginInvoke possible, le menu est libéré par FormClosed.
             menu.Closed += (_, _) =>
             {
+                if (IsDisposed || !IsHandleCreated)
+                    return;
                 BeginInvoke(new Action(() =>
                 {
                     if (!menu.IsDisposed)
                         menu.Dispose();
                 }));
             };
+            _menuColonnes = menu;
             menu.Show(anchor, new Point(0, anchor.Height + 2));
         }
 
@@ -1151,7 +1190,8 @@ namespace FlorenceDore.Connecteur.App.UI
         {
             Graphics g = e.Graphics;
             Rectangle bounds = _tableHeader.ClientRectangle;
-            g.FillRectangle(new SolidBrush(_headerBg), bounds);
+            using (SolidBrush fond = new SolidBrush(_headerBg))
+                g.FillRectangle(fond, bounds);
 
             int w = bounds.Width;
             int[] colWidths = GetColumnWidths(w);
@@ -1349,7 +1389,7 @@ namespace FlorenceDore.Connecteur.App.UI
             };
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
-            ImportRowCsvExporter.Export(sfd.FileName, _visibleRows, _errors);
+            ImportRowCsvExporter.Export(this, sfd.FileName, _visibleRows, _errors);
         }
 
         private Panel BuildColumnValidationPanel()
@@ -1428,8 +1468,8 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.DrawPath(pen, path);
                 using Font font = new Font("Consolas", 8.5F);
                 using SolidBrush tb = new SolidBrush(_text);
-                e.Graphics.DrawString(fileLabel, font, tb, new RectangleF(12, 0, fileChip.Width - 24, fileChip.Height),
-                    new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
+                using StringFormat sf = new() { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+                e.Graphics.DrawString(fileLabel, font, tb, new RectangleF(12, 0, fileChip.Width - 24, fileChip.Height), sf);
             };
             scroll.Controls.Add(fileChip);
             y += fileChip.Height + 18;
@@ -1586,8 +1626,8 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.DrawPath(pen, path);
                 using Font f = new Font("Consolas", 8F);
                 using SolidBrush tb = new SolidBrush(pillFg);
-                e.Graphics.DrawString(text, f, tb, r,
-                    new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                e.Graphics.DrawString(text, f, tb, r, sf);
             };
             return pill;
         }

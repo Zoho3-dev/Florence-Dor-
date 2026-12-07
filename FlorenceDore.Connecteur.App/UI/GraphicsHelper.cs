@@ -59,7 +59,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.FillPath(fill, path);
                 using Font iconFont = new Font("Segoe MDL2 Assets", glyphSize);
                 using SolidBrush text = new SolidBrush(foreground);
-                StringFormat format = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                using StringFormat format = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 e.Graphics.DrawString(glyph, iconFont, text, box.ClientRectangle, format);
             };
             return box;

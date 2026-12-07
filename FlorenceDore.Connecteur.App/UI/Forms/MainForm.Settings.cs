@@ -46,19 +46,9 @@ namespace FlorenceDore.Connecteur.App
         private TextBox _setLogs;
         private TextBox _setHistorique;
         private TextBox _setNomFichier;
-        private TextBox _setInfoLibre;
         private TextBox _setCompteVente;
         private TextBox _setCategorie;
-        private TextBox _setStatFamille;
-        private TextBox _setDonneur1;
-        private TextBox _setDonneur2;
-        private TextBox _setEmailDonneur;
-        private TextBox _setInfoDocument4;
-        private TextBox _setInfoClient2;
-        private TextBox _setInfoClient3;
-        private TextBox _setInfoClient4;
         private TextBox _setJoursExport;
-        private TextBox _setPrefixePiece;
         private TextBox _setCodesTaxe;
 
         /// <summary>Hauteur d'une ligne de champs (libellé 22 + écart 8 + saisie 42 + marge).</summary>
@@ -464,53 +454,23 @@ namespace FlorenceDore.Connecteur.App
         {
             _setNomFichier = MakeExportTextBox();
             _setNomFichier.Text = _parametres.NomFichier ?? "";
-            _setInfoLibre = MakeExportTextBox();
-            _setInfoLibre.Text = _parametres.InfoLibreIdFlowork ?? "";
             _setCompteVente = MakeExportTextBox();
             _setCompteVente.Text = _parametres.CompteVenteDefaut ?? "";
             _setCategorie = MakeExportTextBox();
-            _setCategorie.Text = _parametres.CategorieComptaVente ?? "";
-            _setStatFamille = MakeExportTextBox();
-            _setStatFamille.Text = _parametres.StatistiqueFamilleClientEffective;
-            string[] infosLibres = _parametres.InfosLibresDocumentEffectives;
-            _setDonneur1 = MakeExportTextBox();
-            _setDonneur1.Text = infosLibres[0];
-            _setDonneur2 = MakeExportTextBox();
-            _setDonneur2.Text = infosLibres[1];
-            _setEmailDonneur = MakeExportTextBox();
-            _setEmailDonneur.Text = infosLibres[2];
-            _setInfoDocument4 = MakeExportTextBox();
-            _setInfoDocument4.Text = infosLibres[3];
-            string[] infosClient = _parametres.InfosLibresClientEffectives;
-            _setInfoClient2 = MakeExportTextBox();
-            _setInfoClient2.Text = infosClient[0];
-            _setInfoClient3 = MakeExportTextBox();
-            _setInfoClient3.Text = infosClient[1];
-            _setInfoClient4 = MakeExportTextBox();
-            _setInfoClient4.Text = infosClient[2];
+            _setCategorie.Text = _parametres.CategorieComptaVenteEffective;
+            // Intitulés Sage (informations libres ID Flowork, clients 02 à 04, documents 01 à 04 ; statistique
+            // « Famille client ») : fixés dans le code (IntitulesSage), plus réglés ici depuis le 03/12/2026.
             _setJoursExport = MakeExportTextBox();
             _setJoursExport.Text = _parametres.JoursExportFacturesEffectif.ToString(CultureInfo.InvariantCulture);
-            _setPrefixePiece = MakeExportTextBox();
-            _setPrefixePiece.Text = _parametres.PrefixePieceFlowork ?? "";
             _setCodesTaxe = MakeExportTextBox();
             _setCodesTaxe.Text = _parametres.CorrespondanceCodesTaxe ?? "";
 
             var champs = new List<Control>
             {
                 BuildSettingsField("Nom du fichier Flowork", "Recherché dans le dossier d'entrée.", _setNomFichier, null),
-                BuildSettingsField("Information libre ID Flowork", "Information libre client Sage.", _setInfoLibre, null),
                 BuildSettingsField("Compte de vente par défaut", "Si la colonne est vide.", _setCompteVente, null),
-                BuildSettingsField("Catégorie comptable de vente", "Facultatif.", _setCategorie, null),
-                BuildSettingsField("Statistique famille client", "Intitulé dans Sage (Tiers > Statistiques).", _setStatFamille, null),
+                BuildSettingsField("Catégorie comptable de vente", "Ligne de la fiche article.", _setCategorie, null),
                 BuildSettingsField("Correspondance codes taxe", "Flowork=Sage, ex. V20=4", _setCodesTaxe, null),
-                BuildSettingsField("Préfixe des pièces Flowork", "Facultatif : alerte si absent.", _setPrefixePiece, null),
-                BuildSettingsField("Info libre document : donneur d'ordre 1", "Reçoit DO_InformationLibre01.", _setDonneur1, null),
-                BuildSettingsField("Info libre document : donneur d'ordre 2", "Reçoit DO_InformationLibre02.", _setDonneur2, null),
-                BuildSettingsField("Info libre document : e-mail", "Reçoit DO_InformationLibre03.", _setEmailDonneur, null),
-                BuildSettingsField("Info libre document 4", "Reçoit DO_InformationLibre04.", _setInfoDocument4, null),
-                BuildSettingsField("Info libre client 2", "Reçoit CT_InformationLibre02.", _setInfoClient2, null),
-                BuildSettingsField("Info libre client 3", "Reçoit CT_InformationLibre03.", _setInfoClient3, null),
-                BuildSettingsField("Info libre client 4", "Reçoit CT_InformationLibre04.", _setInfoClient4, null),
                 BuildSettingsField("Période d'export des factures", "En jours (90) : réexportée à chaque export.", _setJoursExport, null)
             };
             return BuildSettingsFormCard("Règles d'import et d'export",
@@ -573,9 +533,11 @@ namespace FlorenceDore.Connecteur.App
                 return;
             }
 
-            if (!int.TryParse(_setJoursExport.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int joursExport) || joursExport <= 0)
+            if (!int.TryParse(_setJoursExport.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int joursExport)
+                || joursExport <= 0 || joursExport > Parametres.JoursExportFacturesMax)
             {
-                MessageBox.Show(this, "La période d'export des factures doit être un nombre de jours positif (ex. 90).",
+                MessageBox.Show(this, "La période d'export des factures doit être un nombre de jours entre 1 et "
+                    + Parametres.JoursExportFacturesMax + " (ex. 90).",
                     "Paramètres", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -597,23 +559,26 @@ namespace FlorenceDore.Connecteur.App
             // Automatisation (AutomatisationDesactivee, ExportAutomatique, intervalle, heure) : valeurs conservées
             // telles quelles, plus réglées ici (tâche planifiée à définir dans une étape ultérieure).
             p.NomFichier = _setNomFichier.Text.Trim();
-            p.InfoLibreIdFlowork = _setInfoLibre.Text.Trim();
             p.CompteVenteDefaut = _setCompteVente.Text.Trim();
-            p.CategorieComptaVente = string.IsNullOrWhiteSpace(_setCategorie.Text) ? null : _setCategorie.Text.Trim();
-            p.StatistiqueFamilleClient = _setStatFamille.Text.Trim();
-            p.InfoLibreDonneurOrdre1 = _setDonneur1.Text.Trim();
-            p.InfoLibreDonneurOrdre2 = _setDonneur2.Text.Trim();
-            p.InfoLibreEmailDonneurOrdre = _setEmailDonneur.Text.Trim();
-            p.InfoLibreDocument4 = _setInfoDocument4.Text.Trim();
-            p.InfoLibreClient2 = _setInfoClient2.Text.Trim();
-            p.InfoLibreClient3 = _setInfoClient3.Text.Trim();
-            p.InfoLibreClient4 = _setInfoClient4.Text.Trim();
+            // Champ vidé = remis à « Vente France » (valeur par défaut).
+            p.CategorieComptaVente = string.IsNullOrWhiteSpace(_setCategorie.Text)
+                ? Parametres.CategorieComptaVenteParDefaut
+                : _setCategorie.Text.Trim();
             p.JoursExportFactures = joursExport;
-            p.PrefixePieceFlowork = string.IsNullOrWhiteSpace(_setPrefixePiece.Text) ? null : _setPrefixePiece.Text.Trim();
             p.CorrespondanceCodesTaxe = string.IsNullOrWhiteSpace(_setCodesTaxe.Text) ? null : _setCodesTaxe.Text.Trim();
+
+            string copieIllisible = Parametres.Fichier + ".illisible";
+            if (_parametresIllisibles != null && MessageBox.Show(this,
+                    "Le fichier des paramètres actuel est illisible. Il sera conservé sous « "
+                    + Path.GetFileName(copieIllisible) + " » puis remplacé par ces paramètres. Continuer ?",
+                    "Paramètres illisibles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
 
             try
             {
+                if (_parametresIllisibles != null && File.Exists(Parametres.Fichier))
+                    File.Copy(Parametres.Fichier, copieIllisible, overwrite: true);
                 p.Enregistrer();
             }
             catch (Exception ex)
@@ -623,6 +588,7 @@ namespace FlorenceDore.Connecteur.App
                 return;
             }
 
+            _parametresIllisibles = null;
             _parametres = p;
             ImportHistoryStore.Configurer(p.DossierHistorique);
             List<string> manquants = p.Verifier();
@@ -794,6 +760,7 @@ namespace FlorenceDore.Connecteur.App
                     Image = logo,
                     BackColor = BgWhite
                 };
+                pic.Disposed += (s, e) => logo.Dispose(); // la PictureBox ne libère pas son image
                 logoHost.Controls.Add(pic);
             }
             else
@@ -877,10 +844,13 @@ namespace FlorenceDore.Connecteur.App
 
             foreach (string chemin in chemins)
             {
-                Image img = SafeExecution.Ignore(() =>
-                    File.Exists(chemin) ? Image.FromFile(chemin) : null,
-                    fallback: null,
-                    context: "ChargerLogoAltais");
+                Image img = SafeExecution.Ignore<Image>(() =>
+                {
+                    if (!File.Exists(chemin)) return null;
+                    // Copie en mémoire : Image.FromFile garde logo.png verrouillé tant que l'image existe.
+                    using Image fichier = Image.FromFile(chemin);
+                    return new Bitmap(fichier);
+                }, fallback: null, context: "ChargerLogoAltais");
                 if (img != null) return img;
             }
             return null;

@@ -3,7 +3,8 @@
  * Fichier : UI/Forms/MainForm.Dashboard.cs (partial)
  * Rôle : Vue « Imports » (tableau de bord) de la fenêtre principale.
  * Responsabilité : Cartes d'import (une par onglet Flowork + import complet), historique des
- *   exécutions, recherche, export CSV, suppression d'enregistrements et ouverture du détail (RunDrawer).
+ *   exécutions avec sa recherche (à côté de « Vider l'historique »), export CSV, suppression d'enregistrements
+ *   et ouverture du détail (RunDrawer).
  * Utilité : Point central de lancement et de suivi des imports Flowork → Sage.
  * Interactions : ImportCardFactory, HistoryRowBuilder, ImportHistoryStore, RunDrawer,
  *   ImportKindResolver ; lancement des imports via MainForm.Import (RunImportAsync).
@@ -38,8 +39,13 @@ namespace FlorenceDore.Connecteur.App
 
         private readonly List<CarteImport> _cartes = new List<CarteImport>();
 
-        private const int CardRowHeight = 200;
+        /// <summary>Grille des imports : 4 cartes par ligne, soit 2 lignes pour les 8 imports (03/12/2026).</summary>
+        private const int CardColumns = 4;
+        private const int CardRowHeight = 236;
         private const int CardGap = 20;
+
+        /// <summary>Espace ajouté au-dessus d'« Exécutions récentes », en plus de l'écart sous la dernière ligne de cartes.</summary>
+        private const int RunsHeaderTopGap = 8;
 
         /// <summary>
         /// Construit la vue Imports : grille des imports, liste d'historique et en-têtes de section.
@@ -54,7 +60,7 @@ namespace FlorenceDore.Connecteur.App
                 BackColor = BgApp
             };
 
-            const int cardRows = 3;
+            const int cardRows = 2;
             TableLayoutPanel stack = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -67,7 +73,7 @@ namespace FlorenceDore.Connecteur.App
             stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
             stack.RowStyles.Add(new RowStyle(SizeType.Absolute, cardRows * (CardRowHeight + CardGap)));
-            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+            stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 58 + RunsHeaderTopGap));
             stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 380));
             content.Controls.Add(stack);
 
@@ -77,12 +83,12 @@ namespace FlorenceDore.Connecteur.App
             TableLayoutPanel importsGrid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 3,
+                ColumnCount = CardColumns,
                 RowCount = cardRows,
                 BackColor = Color.Transparent
             };
-            for (int i = 0; i < 3; i++)
-                importsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+            for (int i = 0; i < CardColumns; i++)
+                importsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / CardColumns));
             for (int i = 0; i < cardRows; i++)
                 importsGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, CardRowHeight + CardGap));
             stack.Controls.Add(importsGrid, 0, 1);
@@ -123,15 +129,17 @@ namespace FlorenceDore.Connecteur.App
 
             for (int i = 0; i < cartes.Length; i++)
             {
-                int col = i % 3;
-                int row = i / 3;
-                importsGrid.Controls.Add(WrapCell(cartes[i].Card, col < 2, row < cardRows - 1), col, row);
+                int col = i % CardColumns;
+                int row = i / CardColumns;
+                // Écart sous chaque ligne, dernière comprise : toutes les cartes ont ainsi la même hauteur.
+                importsGrid.Controls.Add(WrapCell(cartes[i].Card, col < CardColumns - 1, true), col, row);
             }
 
             Panel runsHeader = CreateSectionHeader(
                 "Exécutions récentes",
                 "Cliquez sur une ligne pour ouvrir le détail des lignes traitées.",
                 out Label runsSubtitle);
+            runsHeader.Margin = new Padding(3, 3 + RunsHeaderTopGap, 3, 3);
 
             Panel clearHistoryBtn = new Panel
             {
@@ -153,7 +161,7 @@ namespace FlorenceDore.Connecteur.App
                 e.Graphics.DrawPath(pen, path);
                 using Font f = new Font("Segoe UI", 8.5F);
                 using SolidBrush tb = new SolidBrush(hover ? Red : TextMuted);
-                StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 e.Graphics.DrawString("Vider l'historique", f, tb, r, sf);
             };
             clearHistoryBtn.MouseEnter += (s, e) => clearHistoryBtn.Invalidate();
@@ -161,8 +169,14 @@ namespace FlorenceDore.Connecteur.App
             clearHistoryBtn.Click += (s, e) => ClearAllHistory();
             runsHeader.Controls.Add(clearHistoryBtn);
             clearHistoryBtn.BringToFront();
-            runsHeader.Resize += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, runsSubtitle);
-            runsHeader.HandleCreated += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, runsSubtitle);
+
+            // Recherche dans l'historique, à gauche de « Vider l'historique » (déplacée de l'en-tête le 03/12/2026).
+            Panel historySearch = BuildHistorySearch();
+            runsHeader.Controls.Add(historySearch);
+            historySearch.BringToFront();
+
+            runsHeader.Resize += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, historySearch, runsSubtitle);
+            runsHeader.HandleCreated += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, historySearch, runsSubtitle);
 
             stack.Controls.Add(runsHeader, 0, 2);
 
@@ -235,6 +249,10 @@ namespace FlorenceDore.Connecteur.App
         /// <summary>Crée une carte d'import disponible et branche son bouton sur RunImportAsync.</summary>
         private CarteImport CreerCarte(ImportCardTheme theme, ImportKind kind, Color accent, string description, string fichier)
         {
+            // Import complet mis en avant (03/12/2026) : fond violet clair, celui des icônes violettes (Contacts),
+            // bordure violette et icône sur fond blanc pour rester lisible.
+            bool miseEnAvant = kind == ImportKind.Complet;
+            Color fondViolet = ImportCardFactory.IconBackground(Indigo, _dark);
             var carte = new CarteImport { Kind = kind };
             carte.Card = ImportCardFactory.Create(new ImportCardRequest
             {
@@ -243,8 +261,10 @@ namespace FlorenceDore.Connecteur.App
                 Description = description,
                 FileName = fichier,
                 AccentColor = accent,
-                IconBackground = ImportCardFactory.IconBackground(accent, _dark),
-                IconForeground = accent
+                IconBackground = miseEnAvant ? BgWhite : ImportCardFactory.IconBackground(accent, _dark),
+                IconForeground = accent,
+                CardBackground = miseEnAvant ? fondViolet : (Color?)null,
+                CardBorder = miseEnAvant ? (_dark ? Color.FromArgb(88, 82, 150) : Color.FromArgb(215, 213, 249)) : (Color?)null
             }, theme, out FlatButton button, out Panel badge, out Label lastRun);
             carte.Button = button;
             carte.Badge = badge;
@@ -300,7 +320,7 @@ namespace FlorenceDore.Connecteur.App
             UpdateImportCardLastRuns();
 
             _historyList.SuspendLayout();
-            _historyList.Controls.Clear();
+            ViderControles(_historyList);
 
             List<ImportRecord> visible = _history;
             string q = (_importsSearchQuery ?? "").Trim();
@@ -371,11 +391,14 @@ namespace FlorenceDore.Connecteur.App
             List<ImportRowResult> rows = snapshot?.Rows;
             List<ImportError> errors = snapshot?.Errors;
             ColumnValidationResult columnValidation = ImportHistoryStore.LoadColumnValidation(snapshot);
+            // Double-clic « ouvrir dans Sage » : pas pour une simulation (rien n'a été écrit dans Sage).
+            bool simulation = ImportHistoryStore.Get(rec.Id)?.Mode == Historique.ModeTraitement.Simulation;
+            string fichierGcm = simulation ? null : _parametres?.SageFichierGcm;
 
             using (RunDrawer drawer = new RunDrawer(
                 this, rec, kind, rows, errors, StatFilter.All, _dark,
                 Primary, TextDark, TextMuted, BorderLight, BgApp, BgWhite, Secondary, Green, Red,
-                columnValidation))
+                columnValidation, fichierGcm))
             {
                 drawer.ShowDialog(this);
             }
@@ -419,8 +442,19 @@ namespace FlorenceDore.Connecteur.App
             Delete = DeleteHistoryRecord
         };
 
+        /// <summary>Vrai (avec un message) si un import ou un export est en train d'écrire dans l'historique.</summary>
+        private bool HistoriqueEnCoursDEcriture()
+        {
+            if (!_isImporting) return false;
+            MessageBox.Show(this, "Impossible de modifier l'historique pendant un import ou un export.",
+                "Traitement en cours", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return true;
+        }
+
         private void DeleteHistoryRecord(ImportRecord rec)
         {
+            if (HistoriqueEnCoursDEcriture()) return;
+
             string label = string.IsNullOrWhiteSpace(rec.Fichier) ? rec.Import : $"{rec.Import} — {rec.Fichier}";
             DialogResult confirm = MessageBox.Show(
                 this,
@@ -432,9 +466,18 @@ namespace FlorenceDore.Connecteur.App
             if (confirm != DialogResult.Yes)
                 return;
 
-            if (!ImportHistoryStore.Delete(rec.Id))
+            string erreur;
+            try
             {
-                MessageBox.Show(this, "Impossible de supprimer cet enregistrement.", "Suppression",
+                erreur = ImportHistoryStore.Delete(rec.Id) ? null : "enregistrement introuvable.";
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                erreur = ex.Message; // fichier verrouillé, dossier en lecture seule…
+            }
+            if (erreur != null)
+            {
+                MessageBox.Show(this, "Impossible de supprimer cet enregistrement : " + erreur, "Suppression",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
@@ -449,7 +492,11 @@ namespace FlorenceDore.Connecteur.App
 
         private void ClearAllHistory()
         {
-            if (_history.Count == 0)
+            if (HistoriqueEnCoursDEcriture()) return;
+
+            // Le dossier d'historique contient les imports ET les exports de factures : les deux sont supprimés.
+            int total = _history.Count + ImportHistoryStore.LoadExports().Count;
+            if (total == 0)
             {
                 MessageBox.Show(this, "L'historique est déjà vide.", "Vider l'historique",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -458,7 +505,7 @@ namespace FlorenceDore.Connecteur.App
 
             DialogResult confirm = MessageBox.Show(
                 this,
-                $"Supprimer les {_history.Count} exécutions enregistrées ?\n\n" +
+                $"Supprimer les {total} exécutions enregistrées (imports et exports) ?\n\n" +
                 "Cette action est irréversible. Les fichiers retour archivés sont conservés.",
                 "Vider l'historique",
                 MessageBoxButtons.YesNo,
@@ -467,7 +514,15 @@ namespace FlorenceDore.Connecteur.App
             if (confirm != DialogResult.Yes)
                 return;
 
-            ImportHistoryStore.DeleteAll();
+            try
+            {
+                ImportHistoryStore.DeleteAll();
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show(this, "L'historique n'a été vidé qu'en partie : " + ex.Message, "Vider l'historique",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
             _lastImportId = null;
             ReloadHistoryFromDisk();
             RefreshHistory();
@@ -490,16 +545,30 @@ namespace FlorenceDore.Connecteur.App
             };
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
-            ImportRowCsvExporter.Export(sfd.FileName, rows, snapshot.Errors);
+            ImportRowCsvExporter.Export(this, sfd.FileName, rows, snapshot.Errors);
         }
 
-        private static void LayoutRunsHeader(Panel header, Panel clearBtn, Label subtitle)
+        /// <summary>Largeur de la recherche de l'historique : réduite jusqu'à ce minimum quand la fenêtre est étroite.</summary>
+        private const int HistorySearchWidth = 260;
+        private const int HistorySearchMinWidth = 150;
+
+        private static void LayoutRunsHeader(Panel header, Panel clearBtn, Panel search, Label subtitle)
         {
-            int btnReserve = clearBtn.Width + 12;
             clearBtn.Location = new Point(Math.Max(header.Width - clearBtn.Width, 0), 2);
+
+            // La recherche garde sa largeur tant que le titre tient à gauche, puis rétrécit jusqu'au minimum.
+            const int gap = 10;
+            int titreDroite = 0;
+            foreach (Control c in header.Controls)
+                if (c is Label l && l != subtitle && l.Visible) titreDroite = Math.Max(titreDroite, l.Right);
+            int disponible = clearBtn.Left - gap - (titreDroite + 24);
+            search.Width = Math.Max(HistorySearchMinWidth, Math.Min(HistorySearchWidth, disponible));
+            search.Location = new Point(Math.Max(clearBtn.Left - gap - search.Width, 0), 2);
+
+            int btnReserve = header.Width - search.Left + 12;
             foreach (Control c in header.Controls)
             {
-                if (c == clearBtn) continue;
+                if (c == clearBtn || c == search) continue;
                 if (c is Label lbl)
                 {
                     lbl.MaximumSize = new Size(Math.Max(header.Width - btnReserve, 120), 0);
@@ -507,6 +576,101 @@ namespace FlorenceDore.Connecteur.App
                         lbl.Width = Math.Min(lbl.PreferredWidth, Math.Max(header.Width - btnReserve, 120));
                 }
             }
+        }
+
+        /// <summary>
+        /// Champ de recherche de l'historique des exécutions (import, fichier, statut) : bordure accentuée au focus,
+        /// croix pour effacer, Échap pour vider.
+        /// </summary>
+        private Panel BuildHistorySearch()
+        {
+            Panel wrap = new Panel { Size = new Size(HistorySearchWidth, 30), BackColor = Color.Transparent, Cursor = Cursors.IBeam };
+
+            Label icone = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe MDL2 Assets", 9F),
+                ForeColor = TextMuted,
+                AutoSize = true,
+                Location = new Point(10, 8),
+                BackColor = BgWhite
+            };
+            wrap.Controls.Add(icone);
+
+            TextBox box = new TextBox
+            {
+                BorderStyle = BorderStyle.None,
+                BackColor = BgWhite,
+                ForeColor = TextDark,
+                Font = new Font("Segoe UI", 9F),
+                Location = new Point(32, 7),
+                PlaceholderText = "Rechercher dans l'historique…",
+                Text = _importsSearchQuery ?? "",
+                // Pas de focus automatique à l'ouverture (sinon bordure violette et texte d'aide masqué) : clic pour saisir.
+                TabStop = false
+            };
+            wrap.Controls.Add(box);
+            _historySearchBox = box;
+
+            Label effacer = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe MDL2 Assets", 8F),
+                ForeColor = TextMuted,
+                AutoSize = false,
+                Size = new Size(24, 24),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand,
+                BackColor = BgWhite,
+                Visible = box.Text.Length > 0
+            };
+            ToolTip infoBulle = new ToolTip();
+            infoBulle.SetToolTip(effacer, "Effacer la recherche");
+            effacer.Disposed += (s, e) => infoBulle.Dispose();
+            effacer.MouseEnter += (s, e) => effacer.ForeColor = TextDark;
+            effacer.MouseLeave += (s, e) => effacer.ForeColor = TextMuted;
+            effacer.Click += (s, e) => { box.Clear(); box.Focus(); };
+            wrap.Controls.Add(effacer);
+
+            void Placer()
+            {
+                effacer.Location = new Point(wrap.Width - effacer.Width - 4, (wrap.Height - effacer.Height) / 2);
+                box.Width = Math.Max(effacer.Left - box.Left - 2, 40);
+            }
+            wrap.Resize += (s, e) => Placer();
+            Placer();
+
+            wrap.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle r = wrap.ClientRectangle;
+                r.Width -= 1;
+                r.Height -= 1;
+                using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 6);
+                using SolidBrush fill = new SolidBrush(BgWhite);
+                e.Graphics.FillPath(fill, path);
+                using Pen pen = new Pen(box.Focused ? Primary : BorderLight, 1);
+                e.Graphics.DrawPath(pen, path);
+            };
+            wrap.Click += (s, e) => box.Focus();
+            icone.Click += (s, e) => box.Focus();
+            box.GotFocus += (s, e) => wrap.Invalidate();
+            box.LostFocus += (s, e) => wrap.Invalidate();
+            box.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape && box.Text.Length > 0)
+                {
+                    box.Clear();
+                    e.SuppressKeyPress = true;
+                }
+            };
+            box.TextChanged += (s, e) =>
+            {
+                effacer.Visible = box.Text.Length > 0;
+                _importsSearchQuery = box.Text ?? "";
+                if (_view == AppView.Imports) RefreshHistory();
+            };
+            return wrap;
         }
 
         private Panel CreateSectionHeader(string title, string subtitle, out Label subtitleLabel)

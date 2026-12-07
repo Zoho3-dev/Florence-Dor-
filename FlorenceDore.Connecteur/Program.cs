@@ -17,7 +17,24 @@ namespace FlorenceDore.Connecteur
     /// </summary>
     internal static class Program
     {
+        /// <summary>
+        /// Filet global : une erreur imprévue (dossier des journaux ou de l'historique inaccessible…) donne un message
+        /// et le code 1, jamais un plantage avec un code de sortie hors contrat.
+        /// </summary>
         private static int Main(string[] args)
+        {
+            try
+            {
+                return Executer(args);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("ERREUR : " + ex.Message);
+                return 1;
+            }
+        }
+
+        private static int Executer(string[] args)
         {
             bool simulation = args.Any(a => string.Equals(a, "--simulation", StringComparison.OrdinalIgnoreCase));
 

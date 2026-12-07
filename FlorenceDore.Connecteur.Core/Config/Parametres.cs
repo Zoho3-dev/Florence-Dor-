@@ -43,42 +43,32 @@ namespace FlorenceDore.Connecteur.Config
 
         // Règles d'import
         [DataMember] public string NomFichier { get; set; }
-        [DataMember] public string InfoLibreIdFlowork { get; set; }
         [DataMember] public string CompteVenteDefaut { get; set; }
+        /// <summary>
+        /// Catégorie comptable de vente des articles : ligne de la fiche article (Paramètres > Comptabilité) qui reçoit
+        /// le compte de vente et le code taxe du fichier. Vide ou absente = « Vente France ».
+        /// </summary>
         [DataMember] public string CategorieComptaVente { get; set; }
-        /// <summary>Intitulé de la statistique client qui reçoit la famille du client (colonne FA_CodeFamille).</summary>
-        [DataMember] public string StatistiqueFamilleClient { get; set; }
 
-        /// <summary>Statistique famille client, « Famille client » si non renseignée (fichier de paramètres antérieur).</summary>
-        public string StatistiqueFamilleClientEffective
+        public const string CategorieComptaVenteParDefaut = "Vente France";
+
+        public string CategorieComptaVenteEffective
         {
-            get { return string.IsNullOrWhiteSpace(StatistiqueFamilleClient) ? "Famille client" : StatistiqueFamilleClient.Trim(); }
+            get { return string.IsNullOrWhiteSpace(CategorieComptaVente) ? CategorieComptaVenteParDefaut : CategorieComptaVente.Trim(); }
         }
 
-        // Informations libres client Sage qui reçoivent CT_InformationLibre02 à 04 (réunion du 01/12/2026 : importées
-        // seulement si elles sont renseignées, 21 caractères). Vides : « Information libre 2 » à « Information libre 4 ».
-        [DataMember] public string InfoLibreClient2 { get; set; }
-        [DataMember] public string InfoLibreClient3 { get; set; }
-        [DataMember] public string InfoLibreClient4 { get; set; }
+        /// <summary>Statistique client qui reçoit la famille du client (FA_CodeFamille) : fixée dans le code, voir IntitulesSage.</summary>
+        public string StatistiqueFamilleClientEffective => IntitulesSage.StatistiqueFamilleClient;
+
+        // Intitulés des informations libres Sage (clients et documents) : fixés dans le code, voir IntitulesSage.
+        // Les anciennes clés de parametres.json (InfoLibreIdFlowork, InfoLibreClient2…, InfoLibreDonneurOrdre1…, StatistiqueFamilleClient)
+        // sont ignorées à la lecture et disparaissent au prochain enregistrement.
+
+        /// <summary>Intitulé de l'information libre client qui reçoit l'ID Flowork (CT_InformationLibre01).</summary>
+        public string InfoLibreIdFlowork => IntitulesSage.IdFlowork;
 
         /// <summary>Intitulés des informations libres client, dans l'ordre CT_InformationLibre02 à 04.</summary>
-        public string[] InfosLibresClientEffectives
-        {
-            get
-            {
-                return new[]
-                {
-                    Effectif(InfoLibreClient2, "Information libre 2"),
-                    Effectif(InfoLibreClient3, "Information libre 3"),
-                    Effectif(InfoLibreClient4, "Information libre 4")
-                };
-            }
-        }
-
-        private static string Effectif(string valeur, string defaut)
-        {
-            return string.IsNullOrWhiteSpace(valeur) ? defaut : valeur.Trim();
-        }
+        public string[] InfosLibresClientEffectives => IntitulesSage.ClientsLibres02A04;
 
         /// <summary>
         /// Correspondance des codes taxe Flowork → Sage, « V20=4 ; V10=3 » : Flowork envoie V20 (dictionnaire),
@@ -100,30 +90,14 @@ namespace FlorenceDore.Connecteur.Config
             return codeFlowork;
         }
 
-        // Documents de vente (palier 2) : intitulés des informations libres de document Sage qui reçoivent
-        // DO_InformationLibre01 à 04 (donneurs d'ordre, e-mail, info libre 4 ; 69 caractères depuis le 01/12/2026).
-        // Vides : intitulés du dictionnaire.
-        [DataMember] public string InfoLibreDonneurOrdre1 { get; set; }
-        [DataMember] public string InfoLibreDonneurOrdre2 { get; set; }
-        [DataMember] public string InfoLibreEmailDonneurOrdre { get; set; }
-        [DataMember] public string InfoLibreDocument4 { get; set; }
-        /// <summary>Préfixe attendu des numéros de pièce Flowork (ex. « FW ») ; vide = pas de contrôle.</summary>
-        [DataMember] public string PrefixePieceFlowork { get; set; }
+        // Préfixe des pièces Flowork (PrefixePieceFlowork) : contrôle retiré le 03/12/2026, l'ancienne clé de
+        // parametres.json est ignorée à la lecture et disparaît au prochain enregistrement.
 
-        /// <summary>Intitulés des informations libres de document, dans l'ordre DO_InformationLibre01 à 04.</summary>
-        public string[] InfosLibresDocumentEffectives
-        {
-            get
-            {
-                return new[]
-                {
-                    Effectif(InfoLibreDonneurOrdre1, "Donneur Ordre 1"),
-                    Effectif(InfoLibreDonneurOrdre2, "Donneur Ordre 2"),
-                    Effectif(InfoLibreEmailDonneurOrdre, "Email Donneur Ordre"),
-                    Effectif(InfoLibreDocument4, "DO Info libre 04")
-                };
-            }
-        }
+        /// <summary>
+        /// Intitulés des informations libres de document, dans l'ordre DO_InformationLibre01 à 04 (donneurs d'ordre,
+        /// e-mail, info libre 4 ; 69 caractères). Fixés dans le code, voir IntitulesSage.
+        /// </summary>
+        public string[] InfosLibresDocumentEffectives => IntitulesSage.Documents01A04;
 
         /// <summary>
         /// État de l'export des factures (heure du dernier passage), dans un sous-dossier de l'historique :
@@ -137,13 +111,16 @@ namespace FlorenceDore.Connecteur.Config
         /// <summary>
         /// Période de réexportation des factures, en jours (réunion du 01/12/2026 : 90). À chaque export, toutes les
         /// factures (6 et 7) datées de cette période sont renvoyées, qu'elles aient déjà été envoyées ou non.
-        /// 0 ou absent du fichier de paramètres = 90.
+        /// 0, absent du fichier de paramètres ou hors limites = 90.
         /// </summary>
         [DataMember] public int JoursExportFactures { get; set; }
 
+        /// <summary>Borne haute de la période (10 ans) : au-delà, le calcul de la date de début est impossible.</summary>
+        public const int JoursExportFacturesMax = 3650;
+
         public int JoursExportFacturesEffectif
         {
-            get { return JoursExportFactures > 0 ? JoursExportFactures : 90; }
+            get { return JoursExportFactures > 0 && JoursExportFactures <= JoursExportFacturesMax ? JoursExportFactures : 90; }
         }
 
         // Automatisation (console lancée par le Planificateur de tâches Windows). Réunion du 01/12/2026 : plus réglée
@@ -223,8 +200,17 @@ namespace FlorenceDore.Connecteur.Config
         private static string Dechiffrer(string chiffre)
         {
             if (string.IsNullOrEmpty(chiffre)) return string.Empty;
-            byte[] clair = ProtectedData.Unprotect(Convert.FromBase64String(chiffre), null, DataProtectionScope.LocalMachine);
-            return Encoding.UTF8.GetString(clair);
+            try
+            {
+                byte[] clair = ProtectedData.Unprotect(Convert.FromBase64String(chiffre), null, DataProtectionScope.LocalMachine);
+                return Encoding.UTF8.GetString(clair);
+            }
+            catch (Exception ex) when (ex is CryptographicException || ex is FormatException)
+            {
+                // Chiffrement DPAPI lié au poste : parametres.json copié d'un autre poste, ou valeur modifiée à la main.
+                throw new InvalidOperationException(
+                    "Mot de passe chiffré sur un autre poste (ou modifié à la main) : ressaisissez-le dans Paramètres puis enregistrez.", ex);
+            }
         }
 
         private static string Chiffrer(string clair)
@@ -259,16 +245,8 @@ namespace FlorenceDore.Connecteur.Config
                 DossierLogs = racine + "Logs",
                 DossierHistorique = racine + "Historique",
                 NomFichier = "FLORENCE_DORE_IMPORT_SAGE.xlsx",
-                InfoLibreIdFlowork = "ID FLOWORK",
                 CompteVenteDefaut = "70710000",
-                StatistiqueFamilleClient = "Famille client",
-                InfoLibreDonneurOrdre1 = "Donneur Ordre 1",
-                InfoLibreDonneurOrdre2 = "Donneur Ordre 2",
-                InfoLibreEmailDonneurOrdre = "Email Donneur Ordre",
-                InfoLibreDocument4 = "DO Info libre 04",
-                InfoLibreClient2 = "Information libre 2",
-                InfoLibreClient3 = "Information libre 3",
-                InfoLibreClient4 = "Information libre 4",
+                CategorieComptaVente = CategorieComptaVenteParDefaut,
                 JoursExportFactures = 90,
                 IntervalleImportMinutes = 15,
                 ExportAutomatique = true,
@@ -312,7 +290,6 @@ namespace FlorenceDore.Connecteur.Config
             Exiger(manquants, DossierLogs, "dossier Journaux");
             Exiger(manquants, DossierHistorique, "dossier Historique");
             Exiger(manquants, NomFichier, "nom du classeur");
-            Exiger(manquants, InfoLibreIdFlowork, "information libre ID Flowork");
             Exiger(manquants, CompteVenteDefaut, "compte de vente par défaut");
             return manquants;
         }

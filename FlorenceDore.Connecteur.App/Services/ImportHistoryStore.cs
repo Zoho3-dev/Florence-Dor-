@@ -129,6 +129,10 @@ namespace FlorenceDore.Connecteur.App.Services
                         row.Cells[ImportRowColumns.KeyOnglet] = libelleOnglet;
                         row.Cells[ImportRowColumns.KeyCle] = Cle(kindOnglet, valeurs);
                         row.Cells[ImportRowColumns.KeyLibelle] = LibelleLigne(valeurs);
+                        // N° et type de pièce gardés (non affichés) pour ouvrir le document dans Sage au double-clic.
+                        if (kindOnglet == ImportKind.DocumentsVente)
+                            foreach (string cle in new[] { "DO_Piece", "DO_Type" })
+                                if (valeurs.TryGetValue(cle, out string valeur)) row.Cells[cle] = valeur ?? "";
                     }
                     else
                     {

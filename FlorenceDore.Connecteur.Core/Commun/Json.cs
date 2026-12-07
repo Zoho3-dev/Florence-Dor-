@@ -18,16 +18,23 @@ namespace FlorenceDore.Connecteur.Commun
                 return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(flux);
         }
 
+        /// <summary>
+        /// Écrit d'abord un fichier temporaire, puis le met à la place de l'ancien : une coupure ou un disque plein
+        /// pendant l'écriture ne laisse jamais un fichier tronqué, et un lecteur (interface, console) voit l'ancien
+        /// ou le nouveau contenu, jamais un mélange.
+        /// </summary>
         /// <param name="indente">false pour les fichiers volumineux lus uniquement par programme (détail des lignes).</param>
         public static void Ecrire<T>(string fichier, T objet, bool indente = true)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(fichier));
-            using (FileStream flux = File.Create(fichier))
+            string temporaire = fichier + ".tmp";
+            using (FileStream flux = File.Create(temporaire))
             using (var ecrivain = JsonReaderWriterFactory.CreateJsonWriter(flux, Encoding.UTF8, false, indente))
             {
                 new DataContractJsonSerializer(typeof(T)).WriteObject(ecrivain, objet);
                 ecrivain.Flush();
             }
+            File.Move(temporaire, fichier, overwrite: true);
         }
     }
 }

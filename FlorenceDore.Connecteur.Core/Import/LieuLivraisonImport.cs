@@ -83,17 +83,27 @@ namespace FlorenceDore.Connecteur.Import
                     lieu.SetDefault();
                     lieu.WriteDefault();
                 }
-
-                if (principal)
-                {
-                    client.LivraisonPrincipal = lieu;
-                    client.Write();
-                }
             }
             catch
             {
                 if (lieu.IsPersistant) lieu.Read();
                 throw;
+            }
+
+            if (principal)
+            {
+                try
+                {
+                    client.LivraisonPrincipal = lieu;
+                    client.Write();
+                }
+                catch (Exception ex)
+                {
+                    // Le lieu est enregistré : le client est relu pour ne pas garder en mémoire une désignation refusée.
+                    client.Read();
+                    throw new InvalidOperationException("Lieu enregistré, mais désignation comme lieu principal refusée par Sage ("
+                        + ex.Message.Trim() + ").", ex);
+                }
             }
             return !existe;
         }

@@ -34,11 +34,14 @@ namespace FlorenceDore.Connecteur.Import
         private readonly string _categorieComptaVente;
         private readonly Func<string, string> _codeTaxeSage;
 
+        /// <param name="categorieComptaVente">Catégorie comptable de vente écrite sur l'article ; vide = « Vente France ».</param>
         /// <param name="codeTaxeSage">Code taxe Sage d'un code Flowork (paramètre CorrespondanceCodesTaxe, ex. V20 → 4).</param>
         public ArticleImport(string compteVenteDefaut, string categorieComptaVente, Func<string, string> codeTaxeSage = null)
         {
             _compteVenteDefaut = compteVenteDefaut;
-            _categorieComptaVente = categorieComptaVente;
+            _categorieComptaVente = string.IsNullOrWhiteSpace(categorieComptaVente)
+                ? Config.Parametres.CategorieComptaVenteParDefaut
+                : categorieComptaVente.Trim();
             _codeTaxeSage = codeTaxeSage ?? (code => code);
         }
 
@@ -125,29 +128,47 @@ namespace FlorenceDore.Connecteur.Import
             bool nouveau = param == null;
             if (nouveau)
             {
-                if (_categorieComptaVente == null)
-                    throw new InvalidOperationException("Aucune catégorie comptable de vente sur l'article : renseigner CategorieComptaVente dans les paramètres.");
+                if (!CategorieExiste(sage))
+                    throw new InvalidOperationException("Catégorie comptable de vente « " + _categorieComptaVente
+                        + " » inexistante dans Sage (Paramètres société > Comptabilité > Catégories comptables) : "
+                        + "corriger « Catégorie comptable de vente » dans Paramètres > Règles d'import.");
                 param = (IBOArticleParamCompta3)article.FactoryArticleParamCompta.Create();
                 param.CategorieCompta = sage.Gescom.FactoryCategorieComptaVente.ReadIntitule(_categorieComptaVente);
             }
 
-            param.CompteG = sage.Compta.FactoryCompteG.ReadNumero(compte);
-            if (codeTaxe != null)
-                param.Taxe[1] = sage.Compta.FactoryTaxe.ReadCode(codeTaxe);
+            try
+            {
+                param.CompteG = sage.Compta.FactoryCompteG.ReadNumero(compte);
+                if (codeTaxe != null)
+                    param.Taxe[1] = sage.Compta.FactoryTaxe.ReadCode(codeTaxe);
 
-            if (nouveau) param.WriteDefault();
-            else param.Write();
+                if (nouveau) param.WriteDefault();
+                else param.Write();
+            }
+            catch
+            {
+                // Comme pour l'article : une ligne existante n'est pas laissée modifiée en mémoire.
+                if (param.IsPersistant) param.Read();
+                throw;
+            }
         }
 
         private IBOArticleParamCompta3 TrouverParamVente(IBOArticle3 article)
         {
             foreach (IBOArticleParamCompta3 param in article.FactoryArticleParamCompta.QueryVente())
             {
-                if (_categorieComptaVente == null
-                    || string.Equals(param.CategorieCompta.Intitule, _categorieComptaVente, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals((param.CategorieCompta.Intitule ?? string.Empty).Trim(), _categorieComptaVente, StringComparison.OrdinalIgnoreCase))
                     return param;
             }
             return null;
+        }
+
+        private bool CategorieExiste(SageConnexion sage)
+        {
+            foreach (IBPCategorieComptaVente categorie in sage.Gescom.FactoryCategorieComptaVente.List)
+                if (string.Equals((categorie.Intitule ?? string.Empty).Trim(), _categorieComptaVente, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
     }
 }

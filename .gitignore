@@ -9,8 +9,9 @@ publish/
 # Paramètres et données locales (mot de passe chiffré, historique, journaux) : jamais versionnés
 parametres*.json
 ui-theme.txt
-Logs/
-Historique/
+# « / » initial : seulement à la racine (sinon le code de FlorenceDore.Connecteur.Core/Historique/ est exclu aussi).
+/Logs/
+/Historique/
 
 # Fichiers Flowork / Sage (données client)
 *.xlsx

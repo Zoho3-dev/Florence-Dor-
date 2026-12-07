@@ -2,12 +2,12 @@
  * ---------------------------------------------------------------------------
  * Fichier : UI/Forms/MainForm.Export.cs (partial)
  * Rôle : Vue « Exports » de la fenêtre principale (Sage → Flowork).
- * Responsabilité : Carte du fichier de retour (généré par chaque import), carte de l'export
- *   des factures 6 et 7 (lancement manuel, période réexportée, dernier export) et historique des fichiers
+ * Responsabilité : Carte de l'export des factures 6 et 7 (lancement manuel, période Du / Au, dernier export,
+ *   icône d'ouverture du dossier d'export) et historique des fichiers
  *   renvoyés à Flowork, retours d'import et exports de factures (ouvrir, redéposer dans le dossier d'export, supprimer).
  * Utilité : Suivre ce qui est renvoyé à Flowork et redéposer un retour si besoin.
- * Interactions : ImportHistoryStore (traitements du moteur), HistoryRowBuilder, Card, FlatButton,
- *   GraphicsHelper ; champs et puces réutilisés par MainForm.Settings.
+ * Interactions : ImportHistoryStore (traitements du moteur), HistoryRowBuilder, Card, FlatButton, DateField,
+ *   GraphicsHelper ; champs de saisie réutilisés par MainForm.Settings.
  * ---------------------------------------------------------------------------
  */
 using System;
@@ -31,9 +31,6 @@ namespace FlorenceDore.Connecteur.App
 {
   public partial class MainForm
   {
-    private TextBox _retourDossier;
-    private TextBox _retourDernier;
-    private Label _retourDernierHint;
     private Panel _exportHistoryHost;
     private FlowLayoutPanel _exportHistoryList;
     private Panel _exportHistoryScroll;
@@ -64,8 +61,6 @@ namespace FlorenceDore.Connecteur.App
       content.Controls.Add(_exportStack);
       content.Resize += (_, _) => LayoutExportStack(content);
 
-      _exportStack.Controls.Add(BuildRetourCard());
-      _exportStack.Controls.Add(ExportGap(24));
       _exportStack.Controls.Add(BuildFacturesCard());
       _exportStack.Controls.Add(ExportGap(32));
       _exportStack.Controls.Add(BuildExportHistoryBlock());
@@ -91,46 +86,12 @@ namespace FlorenceDore.Connecteur.App
       BackColor = Color.Transparent
     };
 
-    // ─── Fichier de retour ──────────────────────────────────────────────────
-
-    private Card BuildRetourCard()
-    {
-      FlatButton ouvrir = new FlatButton
-      {
-        Text = "Ouvrir le dossier d'export",
-        Fill = Primary,
-        FillHover = PrimaryHover,
-        FillDisabled = PrimaryDisabled,
-        TextColor = Color.White,
-        Size = new Size(212, 36),
-        Radius = 6,
-        ArrowRight = true
-      };
-      ouvrir.Clicked += (_, _) => OuvrirDossier(_parametres.DossierSortie);
-
-      _retourDossier = MakeExportTextBox();
-      _retourDossier.ReadOnly = true;
-      _retourDernier = MakeExportTextBox();
-      _retourDernier.ReadOnly = true;
-
-      Panel body = BuildExportTwoColumns(
-        "Dossier d'export", "Récupéré par Flowork.", WrapBorderedInput(_retourDossier),
-        "Dernier fichier retour", "", WrapBorderedInput(_retourDernier), out _retourDernierHint);
-
-      return BuildExportCard(
-        "", Primary, "Fichier de retour Flowork",
-        "Le fichier importé, complété de la date de mise à jour Sage et d'une remarque par ligne. Généré à chaque import.",
-        body,
-        "Contenu :", new[] { "STATUT", "REMARQUE", "CT_DateMAJ" }, false,
-        ouvrir);
-    }
-
     // ─── Factures (6) et factures comptabilisées (7) ───────────────────────
 
-    private TextBox _facturesPeriode;
-    private TextBox _facturesDernier;
-    private Label _facturesDernierHint;
-    private CheckBox _facturesTout;
+    private DateField _facturesDu;
+    private DateField _facturesAu;
+    private Label _facturesInfo;
+    private Label _facturesDernier;
     private FlatButton _facturesBouton;
 
     private Card BuildFacturesCard()
@@ -148,51 +109,174 @@ namespace FlorenceDore.Connecteur.App
       };
       _facturesBouton.Clicked += async (_, _) => await RunExportFacturesAsync();
 
-      _facturesPeriode = MakeExportTextBox();
-      _facturesPeriode.ReadOnly = true;
-      _facturesDernier = MakeExportTextBox();
-      _facturesDernier.ReadOnly = true;
-
-      Panel body = BuildExportTwoColumns(
-        "Période exportée", "Renvoyée en entier à chaque export.", WrapBorderedInput(_facturesPeriode),
-        "Dernier export des factures", "", WrapBorderedInput(_facturesDernier), out _facturesDernierHint);
-
-      // Par défaut, toutes les factures 6 et 7 de la période (90 jours) partent, déjà envoyées ou non.
-      _facturesTout = new CheckBox
-      {
-        Text = $"Exporter toutes les factures, sans limite de {_parametres.JoursExportFacturesEffectif} jours",
-        Font = new Font("Segoe UI", 8.5F),
-        ForeColor = TextMuted,
-        BackColor = BgWhite,
-        Dock = DockStyle.Bottom,
-        Height = 22,
-        Cursor = Cursors.Hand
-      };
-      body.Padding = new Padding(24, 14, 24, 8);
-      body.Controls.Add(_facturesTout);
+      Panel body = BuildFacturesBody();
+      ReinitialiserPeriodeFactures();
       MajCarteFactures();
 
       return BuildExportCard(
         "", Teal, "Factures et factures comptabilisées",
         "Factures (type 6) et factures comptabilisées (type 7), avoirs compris, avec leur statut de facture électronique.",
-        body,
-        "Contenu :", new[] { "DO_Type 6 et 7", "DO_EStatut", "DO_MontantRegle" }, false,
-        _facturesBouton);
+        body, _facturesBouton, BuildDossierExportIcon());
     }
 
-    /// <summary>Période exportée (paramètre, 90 jours par défaut) et date du dernier export (état de l'export).</summary>
+    /// <summary>
+    /// Corps de la carte des factures, sur toute la largeur :
+    ///   Période exportée · date de facture, bornes incluses
+    ///   Du [date]  au [date]                                   Dernier export : … (à droite, tronqué si étroit)
+    ///   ⓘ Par défaut : les N derniers jours… (tronqué avec info-bulle si étroit)
+    /// </summary>
+    private Panel BuildFacturesBody()
+    {
+      Panel body = new Panel { Dock = DockStyle.Fill, BackColor = BgWhite, Padding = new Padding(24, 14, 24, 8) };
+
+      TableLayoutPanel grille = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        ColumnCount = 1,
+        RowCount = 3,
+        BackColor = BgWhite,
+        Margin = Padding.Empty,
+        Padding = Padding.Empty
+      };
+      grille.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+      grille.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+      grille.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+      grille.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+      body.Controls.Add(grille);
+
+      // Ligne 1 : libellé + précision discrète
+      FlowLayoutPanel libelle = new FlowLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        WrapContents = false,
+        BackColor = BgWhite,
+        Margin = Padding.Empty
+      };
+      libelle.Controls.Add(new Label
+      {
+        Text = "Période exportée",
+        Font = UiFonts.SemiBold(9F),
+        ForeColor = TextDark,
+        BackColor = BgWhite,
+        AutoSize = true,
+        Margin = new Padding(0, 2, 6, 0)
+      });
+      libelle.Controls.Add(new Label
+      {
+        Text = "·  date de facture, bornes incluses",
+        Font = new Font("Segoe UI", 8.5F),
+        ForeColor = TextMuted,
+        BackColor = BgWhite,
+        AutoSize = true,
+        Margin = new Padding(0, 3, 0, 0)
+      });
+      grille.Controls.Add(libelle, 0, 0);
+
+      // Ligne 2 : Du / au à gauche, dernier export à droite
+      TableLayoutPanel ligne = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        ColumnCount = 2,
+        RowCount = 1,
+        BackColor = BgWhite,
+        Margin = Padding.Empty,
+        Padding = Padding.Empty
+      };
+      ligne.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+      ligne.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+      _facturesDu = MakeExportDatePicker();
+      _facturesAu = MakeExportDatePicker();
+      FlowLayoutPanel periode = new FlowLayoutPanel
+      {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        WrapContents = false,
+        BackColor = BgWhite,
+        Margin = new Padding(0, 4, 0, 0),
+        Padding = Padding.Empty
+      };
+      periode.Controls.Add(MakeExportPeriodLabel("Du"));
+      periode.Controls.Add(_facturesDu);
+      periode.Controls.Add(MakeExportPeriodLabel("au"));
+      periode.Controls.Add(_facturesAu);
+      ligne.Controls.Add(periode, 0, 0);
+
+      // Dernier export : petite information grise, pas un champ de saisie.
+      _facturesDernier = new Label
+      {
+        Font = new Font("Segoe UI", 8.5F),
+        ForeColor = TextMuted,
+        BackColor = BgWhite,
+        AutoSize = false,
+        AutoEllipsis = true,
+        TextAlign = ContentAlignment.MiddleRight,
+        Dock = DockStyle.Fill,
+        Margin = new Padding(16, 4, 0, 0)
+      };
+      ligne.Controls.Add(_facturesDernier, 1, 0);
+      grille.Controls.Add(ligne, 0, 1);
+
+      // Ligne 3 : période par défaut (tronquée avec info-bulle si la fenêtre est étroite)
+      _facturesInfo = new Label
+      {
+        Font = new Font("Segoe UI", 8.5F),
+        ForeColor = TextMuted,
+        BackColor = BgWhite,
+        AutoSize = false,
+        AutoEllipsis = true,
+        TextAlign = ContentAlignment.MiddleLeft,
+        Dock = DockStyle.Fill,
+        Margin = Padding.Empty
+      };
+      grille.Controls.Add(_facturesInfo, 0, 2);
+      return body;
+    }
+
+    /// <summary>Remet la période sur la valeur par défaut : les N derniers jours jusqu'à aujourd'hui.</summary>
+    private void ReinitialiserPeriodeFactures()
+    {
+      if (_facturesDu == null) return;
+      _facturesAu.Value = DateTime.Today;
+      _facturesDu.Value = ExportFactures.DebutParDefaut(_parametres);
+    }
+
+    /// <summary>Textes d'information de la période et date du dernier export (état de l'export).</summary>
     private void MajCarteFactures()
     {
-      if (_facturesPeriode == null) return;
-      _facturesPeriode.Text = $"{_parametres.JoursExportFacturesEffectif} derniers jours (date de facture)";
-      if (_facturesTout != null)
-        _facturesTout.Text = $"Exporter toutes les factures, sans limite de {_parametres.JoursExportFacturesEffectif} jours";
+      if (_facturesDernier == null) return;
+      int jours = _parametres.JoursExportFacturesEffectif;
+      if (_facturesInfo != null)
+        _facturesInfo.Text = $"ⓘ  Par défaut : les {jours} derniers jours, renvoyés en entier à chaque export. " +
+                             "L'export automatique utilise toujours cette période.";
       DateTime? dernier = SafeExecution.Ignore(() => ExportFactures.LireEtat(_parametres).DernierExport,
         fallback: null, context: "LireEtatExport");
-      _facturesDernier.Text = dernier.HasValue ? dernier.Value.ToString("dd/MM/yyyy HH:mm") : "Aucun export pour l'instant";
-      if (_facturesDernierHint != null)
-        _facturesDernierHint.Text = dernier.HasValue ? RelativeTimeFormat.Format(dernier.Value) : "";
+      _facturesDernier.Text = dernier.HasValue
+        ? "Dernier export : " + dernier.Value.ToString("dd/MM/yyyy à HH:mm") + "  ·  " + RelativeTimeFormat.Format(dernier.Value)
+        : "Aucun export pour l'instant";
     }
+
+    private DateField MakeExportDatePicker() => new DateField
+    {
+      FieldBack = BgWhite,
+      BorderColor = BorderLight,
+      AccentColor = Primary,
+      AccentSoft = _dark ? Color.FromArgb(48, 42, 90) : Accent,
+      TextColor = TextDark,
+      MutedColor = TextMuted,
+      Size = new Size(148, 36),
+      Margin = new Padding(0, 0, 12, 0)
+    };
+
+    private Label MakeExportPeriodLabel(string texte) => new Label
+    {
+      Text = texte,
+      Font = new Font("Segoe UI", 9.5F),
+      ForeColor = TextMuted,
+      BackColor = BgWhite,
+      AutoSize = true,
+      Margin = new Padding(0, 9, 10, 0)
+    };
 
     /// <summary>Lance l'export des factures (lecture SQL seule) et dépose le fichier dans le dossier d'export.</summary>
     private async Task RunExportFacturesAsync()
@@ -204,23 +288,33 @@ namespace FlorenceDore.Connecteur.App
         return;
       }
 
-      bool tout = _facturesTout != null && _facturesTout.Checked;
+      DateTime du = _facturesDu.Value.Date;
+      DateTime au = _facturesAu.Value.Date;
+      if (du > au)
+      {
+        MessageBox.Show(this, "La date de début est postérieure à la date de fin.\nCorrigez la période avant de lancer l'export.",
+          "Période exportée", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return;
+      }
+
       _isImporting = true;
       SetImportButtonsEnabled(false);
       _facturesBouton.Enabled = false;
       _facturesBouton.Text = "Export en cours…";
       statusLabel.Text = "Export des factures en cours…";
-      AppendLog("Début export des factures" + (tout ? " (toutes dates)" : $" ({_parametres.JoursExportFacturesEffectif} derniers jours)"), TextDark);
+      AppendLog($"Début export des factures ({ExportFactures.LibellePeriode(du, au)})", TextDark);
 
       EntreeHistorique entree = null;
+      string erreurFatale = null;
       try
       {
         var parametres = _parametres.Copie();
         entree = await ExecuteurSage.ExecuterAsync(() =>
-          new ExportFactures(parametres, new Journal(parametres.DossierLogs)).Executer(false, tout));
+          new ExportFactures(parametres, new Journal(parametres.DossierLogs)).Executer(false, du, au));
       }
       catch (Exception ex)
       {
+        erreurFatale = ex.Message; // ex. dossier des journaux ou de l'historique inaccessible
         AppendLog($"Erreur fatale : {ex.Message}", Red);
       }
       finally
@@ -229,10 +323,15 @@ namespace FlorenceDore.Connecteur.App
         SetImportButtonsEnabled(true);
         _facturesBouton.Enabled = true;
         _facturesBouton.Text = "Générer l'export";
-        if (_facturesTout != null) _facturesTout.Checked = false;
       }
 
-      if (entree == null) return;
+      if (entree == null)
+      {
+        statusLabel.Text = "Export des factures interrompu";
+        MessageBox.Show(this, "Export des factures impossible :\n" + erreurFatale,
+          "Export des factures", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        return;
+      }
       bool erreur = entree.Statut == StatutTraitement.Erreur;
       statusLabel.Text = erreur ? "Export des factures interrompu" : "Export des factures terminé";
       AppendLog("Export des factures : " + entree.Message, erreur ? Red : Green);
@@ -243,10 +342,10 @@ namespace FlorenceDore.Connecteur.App
         "Export des factures", MessageBoxButtons.OK, erreur ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
     }
 
-    // ─── Carte générique (en-tête / corps / pied à puces) ──────────────────
+    // ─── Carte générique (en-tête / corps / pied avec le bouton) ───────────
 
     private Card BuildExportCard(string glyph, Color accent, string titre, string sousTitre, Panel body,
-                                 string libellePuces, string[] puces, bool pucesAttenuees, FlatButton bouton)
+                                 FlatButton bouton, Control actionEntete = null)
     {
       // Padding haut = bandeau accent (sinon Dock.Fill le masque, contrairement aux cartes Import)
       const int accentH = 4;
@@ -276,13 +375,13 @@ namespace FlorenceDore.Connecteur.App
       root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
       card.Controls.Add(root);
 
-      root.Controls.Add(BuildExportCardHeader(glyph, titre, sousTitre), 0, 0);
+      root.Controls.Add(BuildExportCardHeader(glyph, titre, sousTitre, actionEntete), 0, 0);
       root.Controls.Add(body, 0, 1);
-      root.Controls.Add(BuildExportCardFooter(libellePuces, puces, pucesAttenuees, bouton), 0, 2);
+      root.Controls.Add(BuildExportCardFooter(bouton), 0, 2);
       return card;
     }
 
-    private Panel BuildExportCardHeader(string glyph, string titre, string sousTitre)
+    private Panel BuildExportCardHeader(string glyph, string titre, string sousTitre, Control action = null)
     {
       Panel header = new Panel { Dock = DockStyle.Fill, BackColor = BgWhite };
       header.Paint += (_, e) =>
@@ -308,7 +407,7 @@ namespace FlorenceDore.Connecteur.App
         e.Graphics.FillPath(b, path);
         using Font f = new Font("Segoe MDL2 Assets", 11F);
         using SolidBrush tb = new SolidBrush(iconFg);
-        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         e.Graphics.DrawString(glyph, f, tb, new RectangleF(0, 0, 36, 36), sf);
       };
       header.Controls.Add(icon);
@@ -333,46 +432,51 @@ namespace FlorenceDore.Connecteur.App
       };
       header.Controls.Add(title);
       header.Controls.Add(sub);
+      if (action != null)
+      {
+        header.Controls.Add(action);
+        action.BringToFront();
+        header.Resize += (_, _) => action.Location = new Point(header.Width - action.Width - 24, (header.Height - action.Height) / 2);
+      }
       return header;
     }
 
-    /// <summary>Corps à deux colonnes (45 % / 55 %), chacune : libellé + aide, puis champ.</summary>
-    private Panel BuildExportTwoColumns(string label1, string hint1, Control input1,
-                                        string label2, string hint2, Control input2, out Label hint2Label)
+    /// <summary>
+    /// Icône « dossier » (coin haut droit d'une carte) : ouvre le dossier d'export, déposé pour Flowork.
+    /// L'info-bulle donne le chemin.
+    /// </summary>
+    private Control BuildDossierExportIcon()
     {
-      Panel body = new Panel { Dock = DockStyle.Fill, BackColor = BgWhite, Padding = new Padding(24, 20, 24, 16) };
-
-      TableLayoutPanel grid = new TableLayoutPanel
+      bool survol = false;
+      Panel bouton = new Panel
       {
-        Dock = DockStyle.Fill,
-        ColumnCount = 2,
-        RowCount = 1,
-        BackColor = BgWhite,
-        Margin = Padding.Empty
+        Size = new Size(36, 36),
+        BackColor = Color.Transparent,
+        Cursor = Cursors.Hand,
+        AccessibleName = "Ouvrir le dossier d'export"
       };
-      grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-      grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-
-      Panel col1 = new Panel { Dock = DockStyle.Fill, BackColor = BgWhite, Padding = new Padding(0, 0, 20, 0) };
-      Panel wrap1 = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = BgWhite };
-      input1.Dock = DockStyle.Fill;
-      wrap1.Controls.Add(input1);
-      col1.Controls.Add(wrap1);
-      col1.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = BgWhite });
-      col1.Controls.Add(BuildExportFieldLabelRow(label1, hint1, out _));
-
-      Panel col2 = new Panel { Dock = DockStyle.Fill, BackColor = BgWhite, Padding = Padding.Empty };
-      Panel wrap2 = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = BgWhite };
-      input2.Dock = DockStyle.Fill;
-      wrap2.Controls.Add(input2);
-      col2.Controls.Add(wrap2);
-      col2.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = BgWhite });
-      col2.Controls.Add(BuildExportFieldLabelRow(label2, hint2, out hint2Label));
-
-      grid.Controls.Add(col1, 0, 0);
-      grid.Controls.Add(col2, 1, 0);
-      body.Controls.Add(grid);
-      return body;
+      bouton.Paint += (_, e) =>
+      {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        using GraphicsPath path = GraphicsHelper.CreateRoundedPath(new Rectangle(0, 0, 35, 35), 8);
+        using SolidBrush fond = new SolidBrush(survol ? Accent : BgWhite);
+        e.Graphics.FillPath(fond, path);
+        using Pen bord = new Pen(survol ? Color.FromArgb(90, Primary) : BorderLight);
+        e.Graphics.DrawPath(bord, path);
+        using Font f = new Font("Segoe MDL2 Assets", 12F);
+        using SolidBrush tb = new SolidBrush(Primary);
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        e.Graphics.DrawString("", f, tb, new RectangleF(0, 0, 36, 36), sf); // FolderOpen
+      };
+      // Le dossier ne change qu'en enregistrant les paramètres, ce qui reconstruit l'interface : texte fixé ici.
+      ToolTip infoBulle = new ToolTip();
+      infoBulle.SetToolTip(bouton, "Ouvrir le dossier d'export (récupéré par Flowork)\n" + (_parametres.DossierSortie ?? ""));
+      bouton.Disposed += (_, _) => infoBulle.Dispose();
+      bouton.MouseEnter += (_, _) => { survol = true; bouton.Invalidate(); };
+      bouton.MouseLeave += (_, _) => { survol = false; bouton.Invalidate(); };
+      bouton.Click += (_, _) => OuvrirDossier(_parametres.DossierSortie);
+      return bouton;
     }
 
     private Panel BuildExportFieldLabelRow(string label, string hint, out Label hintLabel)
@@ -418,7 +522,8 @@ namespace FlorenceDore.Connecteur.App
       };
     }
 
-    private Panel BuildExportCardFooter(string libelle, string[] puces, bool attenuees, FlatButton bouton)
+    /// <summary>Pied de carte : filet de séparation et bouton d'action à droite (puces « Contenu » retirées le 03/12/2026).</summary>
+    private Panel BuildExportCardFooter(FlatButton bouton)
     {
       Panel footer = new Panel { Dock = DockStyle.Fill, BackColor = BgWhite };
       footer.Paint += (_, e) =>
@@ -426,27 +531,6 @@ namespace FlorenceDore.Connecteur.App
         using Pen p = new Pen(BorderLight);
         e.Graphics.DrawLine(p, 0, 0, footer.Width, 0);
       };
-
-      Label sel = new Label
-      {
-        Text = libelle,
-        Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-        ForeColor = TextDark,
-        AutoSize = true,
-        Location = new Point(24, 22),
-        BackColor = Color.Transparent
-      };
-      footer.Controls.Add(sel);
-
-      int x = 98;
-      foreach (string puce in puces)
-      {
-        Label chip = MakeExportChip(puce, attenuees);
-        chip.Width = Math.Max(72, TextRenderer.MeasureText(puce, chip.Font).Width + 24);
-        chip.Location = new Point(x, 18);
-        footer.Controls.Add(chip);
-        x += chip.Width + 6;
-      }
 
       footer.Controls.Add(bouton);
       footer.Resize += (_, _) =>
@@ -480,46 +564,6 @@ namespace FlorenceDore.Connecteur.App
       return wrap;
     }
 
-    private Label MakeExportChip(string text, bool muted)
-    {
-      // rounded-full border px-2 py-0.5 text-[11px]
-      Label chip = new Label
-      {
-        AutoSize = false,
-        Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
-        Padding = new Padding(0),
-        Margin = new Padding(0, 0, 6, 0),
-        Text = text,
-        TextAlign = ContentAlignment.MiddleCenter,
-        Size = new Size(110, 24)
-      };
-      ApplyChipStyle(chip, muted);
-      chip.Paint += (_, e) =>
-      {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-        Rectangle r = new Rectangle(0, 0, chip.Width - 1, chip.Height - 1);
-        using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, chip.Height / 2);
-        using SolidBrush fill = new SolidBrush(chip.BackColor);
-        e.Graphics.FillPath(fill, path);
-        using Pen pen = new Pen(chip.Tag is true ? BorderLight : Color.FromArgb(50, Primary));
-        e.Graphics.DrawPath(pen, path);
-        TextRenderer.DrawText(e.Graphics, chip.Text, chip.Font, r, chip.ForeColor,
-          TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-      };
-      return chip;
-    }
-
-    private void ApplyChipStyle(Label chip, bool muted)
-    {
-      chip.Tag = muted;
-      chip.ForeColor = muted ? TextMuted : Primary;
-      chip.BackColor = muted
-        ? BgWhite
-        : (_dark ? Color.FromArgb(48, 42, 90) : Accent);
-      chip.Invalidate();
-    }
-
     // ─── Historique (identique à « Exécutions récentes » des imports) ──────
 
     private Panel BuildExportHistoryBlock()
@@ -537,7 +581,7 @@ namespace FlorenceDore.Connecteur.App
       };
       Label sub = new Label
       {
-        Text = "Fichiers de retour produits par les imports. Cliquez sur l'icône Excel pour ouvrir le fichier.",
+        Text = "Fichiers renvoyés à Flowork : retours des imports et exports des factures. Cliquez sur l'icône Excel pour ouvrir le fichier.",
         Font = new Font("Segoe UI", 8.5F),
         ForeColor = TextMuted,
         AutoSize = true,
@@ -654,17 +698,8 @@ namespace FlorenceDore.Connecteur.App
 
       List<EntreeHistorique> list = LoadRetours();
 
-      if (_retourDossier != null) _retourDossier.Text = _parametres.DossierSortie ?? "";
-      if (_retourDernier != null)
-      {
-        EntreeHistorique dernier = list.FirstOrDefault();
-        _retourDernier.Text = dernier == null ? "Aucun fichier retour pour l'instant" : NomRetour(dernier);
-        if (_retourDernierHint != null)
-          _retourDernierHint.Text = dernier == null ? "" : RelativeTimeFormat.Format(dernier.Fin);
-      }
-
       _exportHistoryList.SuspendLayout();
-      _exportHistoryList.Controls.Clear();
+      ViderControles(_exportHistoryList);
 
       if (list.Count == 0)
       {

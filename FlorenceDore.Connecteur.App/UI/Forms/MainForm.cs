@@ -65,6 +65,8 @@ namespace FlorenceDore.Connecteur.App
 
         /// <summary>Paramètres partagés avec la console (parametres.json).</summary>
         private Parametres _parametres;
+        /// <summary>Erreur de lecture si parametres.json existe mais est illisible ; null sinon.</summary>
+        private string _parametresIllisibles;
 
         private Panel _rightContainer;
         private Panel _contentHost;
@@ -73,8 +75,8 @@ namespace FlorenceDore.Connecteur.App
         private Panel _settingsView;
         private Label _headerTitle;
         private Label _headerSubtitle;
-        private Panel _headerSearchWrap;
-        private TextBox _headerSearchBox;
+        /// <summary>Recherche de l'historique des exécutions (vue Imports, à côté de « Vider l'historique »).</summary>
+        private TextBox _historySearchBox;
         private NavItem _navImports;
         private NavItem _navExports;
         private NavItem _navSettings;
@@ -116,15 +118,63 @@ namespace FlorenceDore.Connecteur.App
             InitializeForm();
             BuildUI(true);
             Navigate(_view);
-            Shown += (s, e) => EnsureCurrentViewAtTop();
+            Shown += (s, e) =>
+            {
+                EnsureCurrentViewAtTop();
+                AvertirParametresIllisibles();
+            };
         }
 
-        /// <summary>Charge parametres.json (créé avec les valeurs par défaut au premier lancement) et pointe l'historique.</summary>
+        /// <summary>
+        /// Charge parametres.json (créé avec les valeurs par défaut au premier lancement) et pointe l'historique.
+        /// Fichier présent mais illisible : valeurs par défaut affichées, utilisateur prévenu au démarrage, et
+        /// le fichier est conservé avant tout enregistrement (sinon chemins et mots de passe chiffrés seraient perdus).
+        /// </summary>
         private void LoadParametres()
         {
-            _parametres = SafeExecution.Ignore(Parametres.Charger, fallback: null, context: "LoadParametres")
-                          ?? Parametres.ParDefaut();
+            try
+            {
+                _parametres = Parametres.Charger();
+            }
+            catch (Exception ex)
+            {
+                _parametresIllisibles = ex.Message;
+                _parametres = Parametres.ParDefaut();
+            }
             ImportHistoryStore.Configurer(_parametres.DossierHistorique);
+        }
+
+        private void AvertirParametresIllisibles()
+        {
+            if (_parametresIllisibles == null) return;
+            MessageBox.Show(this,
+                "Le fichier des paramètres est illisible :\n" + Parametres.Fichier + "\n\n" + _parametresIllisibles
+                + "\n\nLes valeurs par défaut sont affichées. Corrigez le fichier, ou ressaisissez les paramètres "
+                + "puis enregistrez : l'ancien fichier sera conservé sous « " + Path.GetFileName(Parametres.Fichier) + ".illisible ».",
+                "Paramètres illisibles", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// <summary>Fermeture refusée pendant un import ou un export : le traitement Sage serait coupé en pleine écriture.</summary>
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_isImporting && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                MessageBox.Show(this,
+                    "Un traitement est en cours dans Sage.\nAttendez la fin de l'import ou de l'export avant de fermer le connecteur.",
+                    "Traitement en cours", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            base.OnFormClosing(e);
+        }
+
+        /// <summary>
+        /// Retire et libère les contrôles enfants. Controls.Clear() seul ne libère rien : les handles Windows
+        /// s'accumuleraient à chaque rafraîchissement de l'historique (limite de 10 000 par processus).
+        /// </summary>
+        private static void ViderControles(Control parent)
+        {
+            for (int i = parent.Controls.Count - 1; i >= 0; i--)
+                parent.Controls[i].Dispose();
         }
 
         /// <summary>
@@ -197,31 +247,22 @@ namespace FlorenceDore.Connecteur.App
             {
                 case AppView.Imports:
                     SetHeader("Tableau de bord", "Importez le fichier Flowork dans Sage V12 et suivez les exécutions.");
-                    SetHeaderSearchVisible(true);
                     RefreshHistory();
                     _importsView?.BringToFront();
                     ScrollPanelToTop(_importsView);
                     break;
                 case AppView.Exports:
                     SetHeader("Exports", "Fichiers de retour vers Flowork et export des factures (types 6 et 7).");
-                    SetHeaderSearchVisible(false);
                     RefreshExportHistory();
                     _exportView?.BringToFront();
                     ScrollPanelToTop(_exportView);
                     break;
                 case AppView.Settings:
                     SetHeader("Paramètres", "Connexion Sage, dossiers d'échange, règles d'import et affichage.");
-                    SetHeaderSearchVisible(false);
                     _settingsView?.BringToFront();
                     ScrollPanelToTop(_settingsView);
                     break;
             }
-        }
-
-        private void SetHeaderSearchVisible(bool visible)
-        {
-            if (_headerSearchWrap != null)
-                _headerSearchWrap.Visible = visible;
         }
 
         private void EnsureCurrentViewAtTop()
@@ -294,7 +335,7 @@ namespace FlorenceDore.Connecteur.App
                 e.Graphics.FillPath(b, path);
                 using Font gf = new Font("Segoe MDL2 Assets", 11F);
                 using SolidBrush tb = new SolidBrush(Color.White);
-                StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 e.Graphics.DrawString("", gf, tb, brandChip.ClientRectangle, sf);
             };
             logoPanel.Controls.Add(brandChip);
@@ -358,6 +399,7 @@ namespace FlorenceDore.Connecteur.App
                     Size = new Size(w, h),
                     BackColor = SidebarBg
                 };
+                logo.Disposed += (s, e) => altais.Dispose(); // la PictureBox ne libère pas son image
                 bottomPanel.Controls.Add(logo);
                 bottomPanel.Resize += (s, e) => logo.Location = new Point(bottomPanel.Width - w - 22, 13);
             }
@@ -375,7 +417,7 @@ namespace FlorenceDore.Connecteur.App
         /// </summary>
         private Image ChargerLogoAltaisSidebar()
         {
-            Image source = ChargerLogoAltais();
+            using Image source = ChargerLogoAltais();
             if (source == null) return null;
             return SafeExecution.Ignore<Image>(() =>
             {
@@ -462,51 +504,7 @@ namespace FlorenceDore.Connecteur.App
             };
             header.Controls.Add(_headerSubtitle);
 
-            _headerSearchWrap = new Panel { Size = new Size(256, 34), BackColor = BgWhite };
-            _headerSearchWrap.Paint += (s, e) =>
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                Rectangle r = _headerSearchWrap.ClientRectangle;
-                r.Inflate(-1, -1);
-                using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 6);
-                using SolidBrush b = new SolidBrush(BgWhite);
-                e.Graphics.FillPath(b, path);
-                using Pen pen = new Pen(BorderLight, 1);
-                e.Graphics.DrawPath(pen, path);
-            };
-            Label searchIcon = new Label
-            {
-                Text = "",
-                Font = new Font("Segoe MDL2 Assets", 9F),
-                ForeColor = TextMuted,
-                AutoSize = true,
-                Location = new Point(10, 8),
-                BackColor = BgWhite
-            };
-            _headerSearchWrap.Controls.Add(searchIcon);
-            _headerSearchBox = new TextBox
-            {
-                BorderStyle = BorderStyle.None,
-                BackColor = BgWhite,
-                ForeColor = TextDark,
-                Font = new Font("Segoe UI", 9F),
-                Location = new Point(30, 8),
-                Width = 180,
-                PlaceholderText = "Rechercher…"
-            };
-            _headerSearchBox.TextChanged += (s, e) =>
-            {
-                _importsSearchQuery = _headerSearchBox.Text ?? "";
-                if (_view == AppView.Imports) RefreshHistory();
-            };
-            _headerSearchWrap.Controls.Add(_headerSearchBox);
-            header.Controls.Add(_headerSearchWrap);
-
-            header.Resize += (s, e) =>
-            {
-                _headerSearchWrap.Location = new Point(header.Width - 32 - _headerSearchWrap.Width, 21);
-            };
-
+            // La recherche de l'historique est dans la vue Imports, à côté de « Vider l'historique » (03/12/2026).
             return header;
         }
 

@@ -85,6 +85,15 @@ namespace FlorenceDore.Connecteur.App.UI
     /// </summary>
     internal static class HistoryRowBuilder
     {
+        // Polices partagées par toutes les lignes : un contrôle ne libère pas sa police, et l'historique est
+        // reconstruit à chaque frappe de la recherche (9 polices par ligne sinon). Ne jamais les libérer.
+        private static readonly Font NameFont = UiFonts.SemiBold(9.5F);
+        private static readonly Font FileFont = new Font("Consolas", 8F);
+        private static readonly Font DateFont = new Font("Segoe UI", 9F);
+        private static readonly Font DateAbsFont = new Font("Segoe UI", 8F);
+        private static readonly Font MetricFont = UiFonts.SemiBold(9F);
+        private static readonly Font TrailingFont = new Font("Segoe MDL2 Assets", 10F);
+
         /// <summary>
         /// Construit la barre d'en-tête du tableau avec les libellés de colonnes.
         /// </summary>
@@ -124,7 +133,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 {
                     // Métriques numériques à droite ; STATUT et le reste à gauche (aligné cellules).
                     bool far = i is >= 2 and <= 5;
-                    StringFormat format = far
+                    using StringFormat format = far
                         ? new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center }
                         : new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center };
                     e.Graphics.DrawString(
@@ -192,7 +201,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Label name = new Label
             {
                 Text = rec.Import,
-                Font = UiFonts.SemiBold(9.5F),
+                Font = NameFont,
                 ForeColor = theme.TextDark,
                 AutoEllipsis = true,
                 BackColor = Color.Transparent
@@ -200,7 +209,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Label file = new Label
             {
                 Text = rec.Fichier,
-                Font = new Font("Consolas", 8F),
+                Font = FileFont,
                 ForeColor = theme.TextMuted,
                 AutoEllipsis = true,
                 BackColor = Color.Transparent
@@ -208,7 +217,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Label dateRel = new Label
             {
                 Text = RelativeTimeFormat.Format(rec.Date),
-                Font = new Font("Segoe UI", 9F),
+                Font = DateFont,
                 ForeColor = theme.TextDark,
                 AutoEllipsis = true,
                 BackColor = Color.Transparent
@@ -216,7 +225,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Label dateAbs = new Label
             {
                 Text = rec.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
-                Font = new Font("Segoe UI", 8F),
+                Font = DateAbsFont,
                 ForeColor = theme.TextMuted,
                 AutoEllipsis = true,
                 BackColor = Color.Transparent
@@ -266,7 +275,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 trailing = new Label
                 {
                     Text = "\uE76C",
-                    Font = new Font("Segoe MDL2 Assets", 10F),
+                    Font = TrailingFont,
                     ForeColor = theme.TextMuted,
                     TextAlign = ContentAlignment.MiddleCenter,
                     BackColor = Color.Transparent
@@ -293,7 +302,7 @@ namespace FlorenceDore.Connecteur.App.UI
             new Label
             {
                 Text = text,
-                Font = UiFonts.SemiBold(9F),
+                Font = MetricFont,
                 ForeColor = color,
                 TextAlign = ContentAlignment.MiddleRight,
                 BackColor = Color.Transparent
@@ -320,7 +329,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 Color foreground = hover && hoverForeground.HasValue ? hoverForeground.Value : theme.TextMuted;
                 using Font glyphFont = new Font("Segoe MDL2 Assets", 10F);
                 using SolidBrush textBrush = new SolidBrush(foreground);
-                StringFormat format = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                using StringFormat format = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 e.Graphics.DrawString(glyph, glyphFont, textBrush, bounds, format);
             };
             button.MouseEnter += (s, e) => button.Invalidate();

@@ -26,6 +26,13 @@ namespace FlorenceDore.Connecteur.App
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+
+            // Dernier filet : une erreur imprévue de l'interface s'affiche en français, l'application reste ouverte.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => MessageBox.Show(
+                "Une erreur inattendue est survenue :\n\n" + e.Exception.Message + "\n\nL'application reste ouverte.",
+                "Florence Doré — Connecteur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+
             Application.Run(new MainForm());
         }
     }

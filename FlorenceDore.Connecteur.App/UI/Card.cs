@@ -76,7 +76,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
                 if (AccentStripHeight > 0)
                 {
-                    Region old = e.Graphics.Clip;
+                    using Region old = e.Graphics.Clip;
                     e.Graphics.SetClip(path, CombineMode.Replace);
                     using (SolidBrush ab = new SolidBrush(AccentColor))
                         e.Graphics.FillRectangle(ab, rect.X, rect.Y, rect.Width, AccentStripHeight);

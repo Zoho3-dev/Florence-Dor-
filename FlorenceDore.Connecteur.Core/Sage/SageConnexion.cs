@@ -35,11 +35,16 @@ namespace FlorenceDore.Connecteur.Sage
             {
                 gescom.Open();
             }
-            catch (Exception ex) when (EstFichierOccupe(ex))
+            catch (Exception ex)
             {
-                throw new InvalidOperationException(
-                    "Sage refuse l'ouverture de la base : elle est utilisée en exclusif (« " + ex.Message.Trim() + " »). "
-                    + "Fermez Sage et les Paramètres société sur le serveur, puis relancez le traitement.", ex);
+                // La comptabilité a pu s'ouvrir avant l'échec : refermée, sinon le .mae reste verrouillé
+                // tant que l'interface est ouverte (« Tester la connexion » répété, par exemple).
+                if (compta.IsOpen) compta.Close();
+                if (EstFichierOccupe(ex))
+                    throw new InvalidOperationException(
+                        "Sage refuse l'ouverture de la base : elle est utilisée en exclusif (« " + ex.Message.Trim() + " »). "
+                        + "Fermez Sage et les Paramètres société sur le serveur, puis relancez le traitement.", ex);
+                throw;
             }
             return new SageConnexion { Compta = compta, Gescom = gescom };
         }
@@ -101,8 +106,15 @@ namespace FlorenceDore.Connecteur.Sage
 
         public void Dispose()
         {
-            if (Gescom != null && Gescom.IsOpen) Gescom.Close();
-            if (Compta != null && Compta.IsOpen) Compta.Close();
+            try
+            {
+                if (Gescom != null && Gescom.IsOpen) Gescom.Close();
+            }
+            finally
+            {
+                // Refermée même si la fermeture de la gestion commerciale a échoué.
+                if (Compta != null && Compta.IsOpen) Compta.Close();
+            }
         }
     }
 }

@@ -5,10 +5,12 @@
  * Responsabilité : en-têtes, échappement CSV et encodage UTF-8 BOM.
  * Utilité : partagé entre RunDrawer et l'historique (MainForm.Dashboard).
  */
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Windows.Forms;
 using FlorenceDore.Connecteur.App.Models;
 
 namespace FlorenceDore.Connecteur.App.UI
@@ -18,8 +20,10 @@ namespace FlorenceDore.Connecteur.App.UI
     {
         /// <summary>
         /// Exporte les lignes visibles avec colonnes données, Statut et Raison.
+        /// Fichier impossible à écrire (souvent : encore ouvert dans Excel) → message, sans planter l'application.
         /// </summary>
         public static void Export(
+            IWin32Window owner,
             string filePath,
             IList<ImportRowResult> rows,
             IList<ImportError> errors = null)
@@ -45,7 +49,16 @@ namespace FlorenceDore.Connecteur.App.UI
                 lines.Add($"{row.LineNumber};{data};{statut};{raison}");
             }
 
-            File.WriteAllText(filePath, string.Join("\r\n", lines), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            try
+            {
+                File.WriteAllText(filePath, string.Join("\r\n", lines), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show(owner, "Impossible d'enregistrer le fichier :\n" + ex.Message
+                    + "\n\nS'il est ouvert dans Excel, fermez-le puis recommencez.",
+                    "Exporter", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private static string Escape(string value) =>

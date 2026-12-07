@@ -85,7 +85,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 if (ArrowRight && this.Enabled)
                 {
                     Rectangle textRect = new Rectangle(r.X, r.Y, r.Width - 32, r.Height);
-                    StringFormat sf = new StringFormat
+                    using StringFormat sf = new StringFormat
                     {
                         Alignment = StringAlignment.Center,
                         LineAlignment = StringAlignment.Center
@@ -94,7 +94,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
                     using (Font gf = new Font("Segoe MDL2 Assets", 9.5F))
                     {
-                        StringFormat sfr = new StringFormat
+                        using StringFormat sfr = new StringFormat
                         {
                             Alignment = StringAlignment.Center,
                             LineAlignment = StringAlignment.Center
@@ -105,7 +105,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 }
                 else
                 {
-                    StringFormat sf = new StringFormat
+                    using StringFormat sf = new StringFormat
                     {
                         Alignment = StringAlignment.Center,
                         LineAlignment = StringAlignment.Center

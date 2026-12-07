@@ -78,9 +78,11 @@ namespace FlorenceDore.Connecteur.Excel
             return texte != null && TryDecimal(texte, out valeur) ? valeur : (double?)null;
         }
 
+        /// <summary>Nombre fini uniquement : double.TryParse accepte aussi « NaN » et « Infinity », refusés ici.</summary>
         public static bool TryDecimal(string texte, out double valeur)
         {
-            return double.TryParse(texte.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out valeur);
+            return double.TryParse(texte.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out valeur)
+                && double.IsFinite(valeur);
         }
 
         private static string LireCellule(IXLCell cellule)

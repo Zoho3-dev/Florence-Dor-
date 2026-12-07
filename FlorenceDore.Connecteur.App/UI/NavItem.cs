@@ -98,7 +98,7 @@ namespace FlorenceDore.Connecteur.App.UI
             using (Font gf = new Font("Segoe MDL2 Assets", 12F))
             using (SolidBrush tb = new SolidBrush(fg))
             {
-                StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center };
+                using StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center };
                 Rectangle gr = new Rectangle(r.X + 12, r.Y, 24, r.Height);
                 e.Graphics.DrawString(Glyph, gf, tb, gr, sf);
             }
@@ -106,7 +106,7 @@ namespace FlorenceDore.Connecteur.App.UI
             using (Font f = new Font("Segoe UI", 10F, Active ? FontStyle.Bold : FontStyle.Regular))
             using (SolidBrush tb = new SolidBrush(fg))
             {
-                StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center };
+                using StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center };
                 Rectangle tr = new Rectangle(r.X + 44, r.Y, r.Width - 48, r.Height);
                 e.Graphics.DrawString(Caption, f, tb, tr, sf);
             }
