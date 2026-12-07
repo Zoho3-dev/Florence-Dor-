@@ -2,7 +2,7 @@
 
 Version : palier 1 (référentiels) + palier 2 (bons de livraison et factures, export des factures) + interface WinForms (socle Plastem Import) · 27/11/2026, corrections du 02/12/2026 · Altaïs
 
-Référence fonctionnelle : dictionnaire de données Altaïs du 16/11/2026 corrigé le 26/11/2026 puis le 01/12/2026, réponses écrites d'Altaïs à Flowork, comptes rendus des réunions du 25/11/2026 et du 01/12/2026. Cahier de développement du palier 2 : `PROMPT_DEV_BL_FACTURES.md`.
+Référence fonctionnelle : dictionnaire de données Altaïs du 16/11/2026 corrigé le 26/11/2026 puis le 01/12/2026, réponses écrites d'Altaïs à Flowork, comptes rendus des réunions du 25/11/2026 et du 01/12/2026.
 
 > **Corrections suite à la réunion du 01/12/2026 (développées le 02/12/2026, à recetter sur FLORENCE_DORE du serveur V12c de test)**
 >
@@ -517,7 +517,10 @@ FlorenceDore.Connecteur.sln
     ├── UI/Forms/MainForm.Export.cs      vue Exports : fichier de retour, export des factures, historique des fichiers renvoyés
     ├── UI/Forms/MainForm.Settings.cs    vue Paramètres : environnement, connexion, dossiers, règles d'import et d'export, thème, Altaïs
     ├── UI/*.cs                          composants Plastem : AppPalette, UiFonts, GraphicsHelper, Card, FlatButton, NavItem,
-    │                                    ImportCardFactory, HistoryTable, HistoryRowBuilder, RunDrawer, ErrorDetailForm…
+    │                                    ImportCardFactory, HistoryTable, HistoryRowBuilder, ErrorDetailForm…
+    ├── UI/RunDrawer*.cs                 détail d'une exécution, en 4 fichiers partiels : RunDrawer (noyau : champs, fenêtre,
+    │                                    filtres), .EnTete (titre, tuiles, recherche, colonnes, CSV), .Tableau (tableau paginé,
+    │                                    souris), .Erreurs (fenêtre des erreurs, colonnes invalides)
     ├── Models/                          ImportRecord, ImportRowResult (ImportKind par onglet), ImportError, ColumnValidationResult…
     ├── Services/ImportHistoryStore.cs   adaptateur : historique du moteur → modèles de l'interface
     ├── Services/ExecuteurSage.cs        exécution du moteur sur un thread STA (Objets Métiers COM)
@@ -534,6 +537,7 @@ FlorenceDore.Connecteur.sln
 | Changer une couleur | `UI/AppPalette.cs` (valeurs Plastem ; seule `Brand` est propre à Florence Doré) |
 | Ajouter une carte d'import | `MainForm.Dashboard.cs` (`BuildImportsView`) et `Models/ImportKindResolver.cs` (libellé, glyphe) |
 | Changer les colonnes du détail d'un onglet | `UI/ImportRowColumns.cs` (`ForDisplay`) |
+| Changer l'affichage du détail d'une exécution | `UI/RunDrawer.Tableau.cs` (tableau, pagination), `RunDrawer.EnTete.cs` (tuiles, recherche, export CSV) |
 
 ### Ajouter un onglet (paliers suivants)
 
@@ -583,16 +587,18 @@ Depuis (26/11/2026, poste Windows avec Sage V12 et Objets Métiers) : la solutio
 - 3 documents rejetés comme prévu (TVA 0 % export CEE, DO_Coord03 de 30 caractères, e-mail de 34 caractères).
 - Clients rejetés : pays étrangers absents de la table des pays de la base, et 7 numéros déjà pris par un tiers non client.
 
-Non testé ici, faute de base Sage ouverte par les Objets Métiers sur ce poste : la création réelle des BL (testée depuis sur le serveur, voir ci-dessus) (processus IPMDocument, statut, remise, contrôle de la taxe) et l'export sur de vraies factures comptabilisées. À faire sur la base de test (scénarios du `PROMPT_DEV_BL_FACTURES.md` § 9).
+Non testé ici, faute de base Sage ouverte par les Objets Métiers sur ce poste : la création réelle des BL (testée depuis sur le serveur, voir ci-dessus) (processus IPMDocument, statut, remise, contrôle de la taxe) et l'export sur de vraies factures comptabilisées. L'export sur de vraies factures reste à faire sur la base de test.
 
 ### 11.2 À vérifier sur la base de test Florence Doré
 
-1. **Services et types de contacts** : le rang 1 / 2 / 3 doit correspondre à Facturation / Comptabilité / Autre dans les paramètres du dossier.
+1. **Services et types de contacts** : le rang 1 / 2 / 3 doit correspondre à Facturation / Comptabilité / Autre dans les paramètres du dossier. Vérifier aussi si la liste des Objets Métiers (`FactoryServiceContact.List[…]`, `FactoryTypeContacts.List[…]` dans `ContactImport`) commence à 0 ou à 1 : les autres listes passent par `SageConnexion.ElementDeRang`, pas encore les contacts.
 2. **Code taxe** : si `param.Taxe[1] = …` ne compile pas, écrire `param.set_Taxe(1, …)`.
 3. **Compte de vente par défaut** : 707100 doit exister dans le plan comptable (Florence Doré utilise des comptes sur 8 chiffres). Sinon, les articles sans compte seront rejetés.
 4. **Catégorie comptable de vente** : la catégorie « Vente France » (ou celle saisie dans `CategorieComptaVente`) doit exister dans Paramètres société > Comptabilité > Catégories comptables.
 5. **Table des pays** : les intitulés Sage doivent correspondre aux pays envoyés par Flowork (FRANCE, ITALIE…).
-6. **Lieu principal** : après import, chaque client doit avoir un seul lieu principal, à l'adresse envoyée.
+6. **Lieu principal** : après import, chaque client doit avoir un seul lieu principal, à l'adresse envoyée. Si Flowork désigne comme principal un lieu absent de Sage, seul le lieu créé par Sage avec le client (même intitulé que le client) est repris ; un autre lieu principal déjà présent n'est ni renommé ni réécrit.
+7. **Article rejeté** : une ligne d'article rejetée pour son compte de vente, son code taxe ou sa catégorie comptable ne doit laisser aucun article créé dans Sage.
+8. **Taxe d'une ligne de document** : observer ce que renvoient les Objets Métiers pour une ligne sans taxe (aucune taxe ou erreur). Une taxe illisible est comptée à 0 % avec la remarque « TVA de Sage illisible (…), comptée à 0 % ».
 
 ### 11.3 Limites connues
 
