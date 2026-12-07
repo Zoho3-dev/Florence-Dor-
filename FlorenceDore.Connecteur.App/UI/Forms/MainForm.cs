@@ -48,13 +48,11 @@ namespace FlorenceDore.Connecteur.App
         private Color BorderLight;
         private Color TextDark;
         private Color TextMuted;
-        private Color TextFaint;
         private Color Secondary;
         private Color Green;
         private Color GreenBg;
         private Color Red;
         private Color RedBg;
-        private Color Orange;
 
         private enum AppView { Imports, Exports, Settings }
 
@@ -81,19 +79,13 @@ namespace FlorenceDore.Connecteur.App
         private NavItem _navExports;
         private NavItem _navSettings;
 
-        private RichTextBox logTextBox;
         private Label statusLabel;
         private Panel progressPanel;
         private Panel footerDot;
         private Color footerDotColor;
 
-        private string _lastImportId;
-
-        private FlowLayoutPanel _historyList;
-        private Panel _importsListScroll;
-        private Panel _importsHistoryHeader;
+        private HistoryTable _importsTable;
         private string _importsSearchQuery = "";
-        private string _selectedRunId;
 
         private bool _isImporting;
         private readonly List<ImportRecord> _history = new List<ImportRecord>();
@@ -116,7 +108,7 @@ namespace FlorenceDore.Connecteur.App
             _dark = ResolveDark();
             ApplyPalette();
             InitializeForm();
-            BuildUI(true);
+            BuildUI();
             Navigate(_view);
             Shown += (s, e) =>
             {
@@ -180,8 +172,7 @@ namespace FlorenceDore.Connecteur.App
         /// <summary>
         /// Assemble la structure visuelle : sidebar, en-tête, pied de page et les trois vues (Imports, Exports, Paramètres).
         /// </summary>
-        /// <param name="seedLog">Si vrai, écrit les messages de démarrage dans le journal interne.</param>
-        private void BuildUI(bool seedLog)
+        private void BuildUI()
         {
             Panel sidebar = BuildSidebar();
             sidebar.Dock = DockStyle.Left;
@@ -209,9 +200,6 @@ namespace FlorenceDore.Connecteur.App
             this.Controls.Add(sidebar);
             this.ResumeLayout(false);
 
-            logTextBox = new RichTextBox { Visible = false, Size = new Size(1, 1) };
-            _contentHost.Controls.Add(logTextBox);
-
             _importsView = BuildImportsView();
             _exportView = BuildExportView();
             _settingsView = BuildSettingsView();
@@ -220,12 +208,6 @@ namespace FlorenceDore.Connecteur.App
             _contentHost.Controls.Add(_settingsView);
 
             RefreshHistory();
-
-            if (seedLog)
-            {
-                AppendLog("Application démarrée. Objets Métiers Sage V12 prêts.", Green);
-                AppendLog("Sélectionnez le fichier Flowork pour démarrer un import.", TextFaint);
-            }
         }
 
         /// <summary>
@@ -247,6 +229,7 @@ namespace FlorenceDore.Connecteur.App
             {
                 case AppView.Imports:
                     SetHeader("Tableau de bord", "Importez le fichier Flowork dans Sage V12 et suivez les exécutions.");
+                    ReloadHistoryFromDisk();
                     RefreshHistory();
                     _importsView?.BringToFront();
                     ScrollPanelToTop(_importsView);

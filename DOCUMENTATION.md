@@ -490,15 +490,16 @@ Le thème choisi est mémorisé dans `ui-theme.txt` à côté de l'exécutable.
 FlorenceDore.Connecteur.sln
 ├── FlorenceDore.Connecteur.Core/        moteur (bibliothèque) : aucune dépendance à l'interface
 │   ├── Config/Parametres.cs             parametres.json, mot de passe chiffré, valeurs par défaut, contrôle
-│   ├── Sage/SageConnexion.cs            ouverture / fermeture des bases, test de connexion, contrôle des pays
-│   ├── Excel/LigneExcel.cs              lecture d'une ligne (texte, entier, décimal)
+│   ├── Sage/SageConnexion.cs            ouverture / fermeture des bases, test de connexion, contrôle des pays, élément de rang N
+│   ├── Excel/LigneExcel.cs              lecture d'une ligne (texte, entier, décimal, date) ; formats entier et date partagés avec les contrôles
 │   ├── Excel/FichierRetour.cs           colonnes STATUT / REMARQUE, date de mise à jour
-│   ├── Import/TraitementClasseur.cs     ordre des onglets, en-têtes, lignes, seconde passe, retour, archivage, historique, progression
+│   ├── Import/TraitementClasseur.cs     ordre des onglets, contrôle des en-têtes (aussi pour les documents), lignes, seconde passe, retour, archivage, historique, progression
 │   ├── Import/IImportOnglet.cs          contrat commun : NomOnglet, Libelle, ChampsCle, Champs, Importer()
 │   ├── Import/Onglets.cs                noms des onglets
 │   ├── Import/ChampSpec.cs              définition d'une colonne (type, longueur, obligatoire, valeurs autorisées)
 │   ├── Import/ControleLigne.cs          contrôles avant écriture
 │   ├── Import/*Import.cs                un import par onglet
+│   ├── Import/FamilleDetail.cs          famille Sage de type Détail, commune aux familles clients et articles (création ou intitulé)
 │   ├── Import/DocumentVenteImport.cs    documents de vente : colonnes, contrôles, création du BL ou de la facture (IPMDocument)
 │   ├── Import/TraitementClasseur.Documents.cs  documents de vente : regroupement par DO_Piece, rejets, retour
 │   ├── Export/ExportFactures.cs         export des factures 6 et 7 des 90 derniers jours (SQL lecture seule, tout renvoyé)
@@ -512,11 +513,11 @@ FlorenceDore.Connecteur.sln
     ├── UI/Forms/MainForm.cs             coque : couleurs, AppView, sidebar, en-tête, pied de page, Navigate()
     ├── UI/Forms/MainForm.Theme.cs       thème clair / sombre / système, ApplyPalette, RebuildUI
     ├── UI/Forms/MainForm.Dashboard.cs   vue Imports : cartes + exécutions récentes + détail
-    ├── UI/Forms/MainForm.Import.cs      orchestration d'un import (moteur sur thread STA, journal, progression)
+    ├── UI/Forms/MainForm.Import.cs      orchestration d'un import (choix du fichier, moteur sur thread STA, progression, détail)
     ├── UI/Forms/MainForm.Export.cs      vue Exports : fichier de retour, export des factures, historique des fichiers renvoyés
     ├── UI/Forms/MainForm.Settings.cs    vue Paramètres : environnement, connexion, dossiers, règles d'import et d'export, thème, Altaïs
     ├── UI/*.cs                          composants Plastem : AppPalette, UiFonts, GraphicsHelper, Card, FlatButton, NavItem,
-    │                                    ImportCardFactory, ImportCardState, HistoryRowBuilder, RunDrawer, ConfirmImportForm, ErrorDetailForm…
+    │                                    ImportCardFactory, HistoryTable, HistoryRowBuilder, RunDrawer, ErrorDetailForm…
     ├── Models/                          ImportRecord, ImportRowResult (ImportKind par onglet), ImportError, ColumnValidationResult…
     ├── Services/ImportHistoryStore.cs   adaptateur : historique du moteur → modèles de l'interface
     ├── Services/ExecuteurSage.cs        exécution du moteur sur un thread STA (Objets Métiers COM)

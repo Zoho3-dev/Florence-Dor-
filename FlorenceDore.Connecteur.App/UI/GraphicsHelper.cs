@@ -19,7 +19,7 @@ namespace FlorenceDore.Connecteur.App.UI
     internal static class GraphicsHelper
     {
         /// <summary>
-        /// Crée un chemin fermé représentant un rectangle à coins arrondis.
+        /// Rectangle à coins arrondis réduit d'un pixel à droite et en bas, pour que le trait de bordure reste visible.
         /// </summary>
         /// <param name="bounds">Rectangle englobant.</param>
         /// <param name="radius">Rayon des coins en pixels.</param>
@@ -28,6 +28,12 @@ namespace FlorenceDore.Connecteur.App.UI
         {
             bounds.Width = Math.Max(bounds.Width - 1, 1);
             bounds.Height = Math.Max(bounds.Height - 1, 1);
+            return CreateRoundedPathExact(bounds, radius);
+        }
+
+        /// <summary>Rectangle à coins arrondis occupant exactement <paramref name="bounds"/> (fond sans bordure, région de découpe).</summary>
+        public static GraphicsPath CreateRoundedPathExact(Rectangle bounds, int radius)
+        {
             GraphicsPath path = new GraphicsPath();
             int diameter = radius * 2;
             path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);

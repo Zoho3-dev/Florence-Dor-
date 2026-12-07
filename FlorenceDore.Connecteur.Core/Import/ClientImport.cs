@@ -195,11 +195,9 @@ namespace FlorenceDore.Connecteur.Import
         /// <summary>Catégorie comptable de vente de rang 1, 2 ou 3 dans Sage (France, CEE, Export).</summary>
         private static IBPCategorieComptaVente CategorieComptable(SageConnexion sage, int rang)
         {
-            int position = 0;
-            foreach (IBPCategorieComptaVente categorie in sage.Gescom.FactoryCategorieComptaVente.List)
-                if (++position == rang) return categorie;
-            throw new InvalidOperationException("Catégorie comptable de vente n° " + rang
-                + " inexistante dans Sage (Paramètres société > Comptabilité > Catégories comptables).");
+            return SageConnexion.ElementDeRang<IBPCategorieComptaVente>(sage.Gescom.FactoryCategorieComptaVente.List, rang)
+                ?? throw new InvalidOperationException("Catégorie comptable de vente n° " + rang
+                    + " inexistante dans Sage (Paramètres société > Comptabilité > Catégories comptables).");
         }
 
         private static void EcrireCategorie(IBOClient3 client, IBPCategorieComptaVente categorie, bool existe)

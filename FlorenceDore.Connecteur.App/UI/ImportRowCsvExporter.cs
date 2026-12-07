@@ -25,13 +25,10 @@ namespace FlorenceDore.Connecteur.App.UI
         public static void Export(
             IWin32Window owner,
             string filePath,
-            IList<ImportRowResult> rows,
-            IList<ImportError> errors = null)
+            IList<ImportRowResult> rows)
         {
             if (string.IsNullOrWhiteSpace(filePath) || rows == null || rows.Count == 0)
                 return;
-
-            ImportErrorFormatter.EnrichRows(rows, errors);
 
             var rowList = rows as List<ImportRowResult> ?? rows.ToList();
             var columns = ImportRowColumns.ForExport(rowList);
@@ -45,7 +42,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 string data = string.Join(";",
                     columns.Select(c => Escape(row.Cells.TryGetValue(c.Key, out string v) ? v : "")));
                 string statut = Escape(ImportRowColumns.StatusLabel(row.Status));
-                string raison = Escape(ImportErrorFormatter.ResolveForRow(row, errors));
+                string raison = Escape(ImportErrorFormatter.ResolveForRow(row));
                 lines.Add($"{row.LineNumber};{data};{statut};{raison}");
             }
 

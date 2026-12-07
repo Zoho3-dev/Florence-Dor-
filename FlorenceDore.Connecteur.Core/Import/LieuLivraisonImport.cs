@@ -124,7 +124,8 @@ namespace FlorenceDore.Connecteur.Import
                 : null;
         }
 
-        private static IBOClientLivraison3 Trouver(IBOClient3 client, string intitule)
+        /// <summary>Lieu de livraison du client portant cet intitulé (sans tenir compte des majuscules), null sinon.</summary>
+        internal static IBOClientLivraison3 Trouver(IBOClient3 client, string intitule)
         {
             foreach (IBOClientLivraison3 lieu in client.FactoryClientLivraison.List)
             {

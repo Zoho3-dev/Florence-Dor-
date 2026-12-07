@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using ClosedXML.Excel;
+using FlorenceDore.Connecteur.Config;
 using FlorenceDore.Connecteur.Excel;
 using FlorenceDore.Connecteur.Historique;
 using FlorenceDore.Connecteur.Sage;
@@ -123,7 +124,7 @@ namespace FlorenceDore.Connecteur.Import
                 try
                 {
                     DocumentVenteImport.BonCree cree = DocumentVenteImport.Creer(
-                        document.Entete.Ligne, document.Lignes.Select(l => l.Ligne).ToList(), sage, sql, _p.InfosLibresDocumentEffectives);
+                        document.Entete.Ligne, document.Lignes.Select(l => l.Ligne).ToList(), sage, sql, IntitulesSage.Documents01A04);
                     document.Remarques.AddRange(cree.Remarques);
                     EcrireRetourBon(document.Entete.Xl, cree);
                     ValiderDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, cree, false);
@@ -155,19 +156,6 @@ namespace FlorenceDore.Connecteur.Import
                 simulation ? "valide(s)" : "créé(s) dans Sage", dejaImportes, documents.Count(d => !d.Valide), entetes.Count, lignes.Count));
             SignalerDocuments(progression, total, total, resEntetes);
             return resultats;
-        }
-
-        /// <summary>En-têtes stricts (ordre et noms du dictionnaire) ; renvoie le motif de rejet, ou null si conformes.</summary>
-        private static string ControlerEntetes(IXLWorksheet onglet, IReadOnlyList<ChampSpec> champs, ResultatOnglet resultat)
-        {
-            List<string> entetes = LireEntetes(onglet);
-            List<string> attendus = champs.Select(c => c.Nom).ToList();
-            resultat.ColonnesAttendues = attendus;
-            if (entetes.SequenceEqual(attendus)) return null;
-            resultat.ColonnesDetectees = entetes;
-            resultat.ColonnesManquantes = attendus.Except(entetes).ToList();
-            resultat.ColonnesInconnues = entetes.Where(e => e.Length > 0).Except(attendus).ToList();
-            return "En-têtes non conformes au dictionnaire. Attendu : " + string.Join(", ", attendus);
         }
 
         private void RejeterOngletDocuments(IXLWorksheet onglet, int colonneStatut, ResultatOnglet resultat, string erreurPropre, string erreurAutreOnglet)

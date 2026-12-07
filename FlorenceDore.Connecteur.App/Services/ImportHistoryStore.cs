@@ -49,17 +49,25 @@ namespace FlorenceDore.Connecteur.App.Services
 
         private static List<ImportRecord> Load(string flux)
         {
+            return LoadEntries()
+                .Where(e => string.Equals(e.Flux ?? "Import", flux, StringComparison.OrdinalIgnoreCase))
+                .Select(ToRecord)
+                .ToList();
+        }
+
+        /// <summary>Tous les traitements (imports et exports), lus en une fois ; ils alimentent aussi <see cref="Get"/>.</summary>
+        public static List<EntreeHistorique> LoadEntries()
+        {
             _cache.Clear();
-            if (_store == null) return new List<ImportRecord>();
-            var records = new List<ImportRecord>();
+            if (_store == null) return new List<EntreeHistorique>();
+            var entrees = new List<EntreeHistorique>();
             foreach (EntreeHistorique entree in _store.Charger())
             {
                 if (string.IsNullOrEmpty(entree.Id)) continue;
                 _cache[entree.Id] = entree;
-                if (!string.Equals(entree.Flux ?? "Import", flux, StringComparison.OrdinalIgnoreCase)) continue;
-                records.Add(ToRecord(entree));
+                entrees.Add(entree);
             }
-            return records;
+            return entrees;
         }
 
         /// <summary>Traitement complet du moteur (fichier retour, journal, onglets).</summary>

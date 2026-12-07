@@ -3,7 +3,7 @@
  * Fichier : UI/Forms/MainForm.Import.cs (partial)
  * Rôle : Orchestration des imports Flowork vers Sage depuis l'interface.
  * Responsabilité : Sélection du fichier, exécution asynchrone du moteur (TraitementClasseur)
- *   sur un thread STA, journalisation, barre de progression, rafraîchissement de l'historique.
+ *   sur un thread STA, barre de progression, rafraîchissement de l'historique.
  * Utilité : Relie les boutons des cartes d'import au moteur partagé avec la console.
  * Interactions : TraitementClasseur, Journal, Parametres (moteur) ; ExecuteurSage, ImportHistoryStore,
  *   ImportCardFactory ; MainForm.Dashboard (RefreshHistory, OpenRunDrawer).
@@ -11,7 +11,6 @@
  */
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -51,8 +50,7 @@ namespace FlorenceDore.Connecteur.App
         /// Lance un import : dialogue fichier (ouvert sur le dossier d'entrée), exécution du moteur, UI et historique.
         /// </summary>
         /// <param name="carte">Carte déclenchante : onglet à importer, ou import complet.</param>
-        /// <param name="preselectedFilePath">Si renseigné, saute le dialogue et importe ce fichier.</param>
-        private async Task RunImportAsync(CarteImport carte, string preselectedFilePath = null)
+        private async Task RunImportAsync(CarteImport carte)
         {
             if (_isImporting)
             {
@@ -77,40 +75,25 @@ namespace FlorenceDore.Connecteur.App
                 return;
             }
 
-            string filePath = preselectedFilePath;
-            if (string.IsNullOrWhiteSpace(filePath))
+            string filePath;
+            using (OpenFileDialog ofd = new OpenFileDialog
             {
-                using OpenFileDialog ofd = new OpenFileDialog
-                {
-                    Title = $"Import — {importName}",
-                    Filter = ExcelFilter,
-                    InitialDirectory = Directory.Exists(_parametres.DossierEntree) ? _parametres.DossierEntree : "",
-                    FileName = File.Exists(_parametres.CheminFichierEntree) ? _parametres.NomFichier : ""
-                };
-
+                Title = $"Import — {importName}",
+                Filter = ExcelFilter,
+                InitialDirectory = Directory.Exists(_parametres.DossierEntree) ? _parametres.DossierEntree : "",
+                FileName = File.Exists(_parametres.CheminFichierEntree) ? _parametres.NomFichier : ""
+            })
+            {
                 if (ofd.ShowDialog(this) != DialogResult.OK)
-                {
-                    AppendLog($"Import \"{importName}\" annulé par l'utilisateur.", Orange);
                     return;
-                }
-
                 filePath = ofd.FileName;
             }
-            else if (!File.Exists(filePath))
-            {
-                MessageBox.Show(this, "Fichier introuvable.", "Import",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
 
-            string fileName = Path.GetFileName(filePath);
             FlatButton button = carte.Button;
 
             _isImporting = true;
             SetImportButtonsEnabled(false);
             button.Text = "Import en cours…";
-            ResetAllImportCardBadges();
-            ImportCardFactory.UpdateBadge(carte.Badge, ImportCardState.Running);
 
             footerDotColor = Primary;
             footerDot.Invalidate();
@@ -118,11 +101,6 @@ namespace FlorenceDore.Connecteur.App
             statusLabel.Text = $"Import en cours : {importName}...";
             progressPanel.Visible = true;
             progressPanel.Width = 0;
-
-            AppendLog("───────────────────────────────────────", TextFaint);
-            AppendLog($"Début import : {importName}", TextDark);
-            AppendLog($"Fichier sélectionné : {fileName}", TextDark);
-            AppendLog("───────────────────────────────────────", TextFaint);
 
             // Onglets traités : un seul pour une carte d'onglet, tous (null) pour l'import complet.
             string onglet = ImportKindResolver.Onglet(kind);
@@ -145,32 +123,18 @@ namespace FlorenceDore.Connecteur.App
             {
                 var parametres = _parametres.Copie();
                 entree = await ExecuteurSage.ExecuterAsync(() =>
-                {
-                    var journal = new Journal(parametres.DossierLogs);
-                    journal.LigneEcrite += ligne =>
-                    {
-                        // Ligne déjà horodatée par le moteur : on retire l'heure pour AppendLog.
-                        string message = ligne.Length > 10 ? ligne.Substring(10) : ligne;
-                        if (InvokeRequired)
-                            BeginInvoke(new Action(() => LogFromEngine(message)));
-                        else
-                            LogFromEngine(message);
-                    };
-                    return new TraitementClasseur(parametres, journal).Executer(filePath, options, progression);
-                });
+                    new TraitementClasseur(parametres, new Journal(parametres.DossierLogs))
+                        .Executer(filePath, options, progression));
             }
             catch (Exception ex)
             {
                 erreurFatale = ex.Message; // ex. dossier des journaux ou de l'historique inaccessible
-                AppendLog($"Erreur fatale : {ex.Message}", Red);
             }
             finally
             {
                 _isImporting = false;
                 SetImportButtonsEnabled(true);
                 button.Text = entree != null ? "Relancer l'import" : "Lancer l'import";
-                if (entree != null)
-                    ImportCardFactory.UpdateBadge(carte.Badge, ImportCardState.Done);
                 progressPanel.Visible = false;
 
                 footerDotColor = Green;
@@ -178,10 +142,8 @@ namespace FlorenceDore.Connecteur.App
 
                 if (entree != null)
                 {
-                    _lastImportId = entree.Id;
                     ReloadHistoryFromDisk();
                     RefreshHistory();
-                    RefreshExportHistory();
 
                     ImportRecord saved = ImportHistoryStore.ToRecord(entree);
                     OpenRunDrawer(saved);
@@ -192,27 +154,19 @@ namespace FlorenceDore.Connecteur.App
                     if (entree.Statut == StatutTraitement.Erreur)
                     {
                         statusLabel.Text = "Import interrompu — erreur bloquante";
-                        AppendLog($"Import \"{importName}\" interrompu : {entree.Message}", Red);
                     }
                     else if (structureInvalide && reussies == 0)
                     {
                         statusLabel.Text = "Import bloqué — colonnes Excel invalides";
-                        AppendLog($"Import \"{importName}\" bloqué : colonnes Excel invalides.", Red);
                     }
                     else if (saved.IsOk)
                     {
                         statusLabel.Text = $"Import terminé — {reussies} élément(s) importé(s) avec succès";
-                        AppendLog($"Import \"{importName}\" terminé avec succès ({reussies} réussi(s)).", Green);
                     }
                     else
                     {
                         statusLabel.Text = $"Import terminé — {reussies} réussi(s), {saved.Erreurs} en erreur";
-                        AppendLog(
-                            $"Import \"{importName}\" terminé — {reussies} réussi(s), {saved.Erreurs} en erreur.",
-                            Red);
                     }
-
-                    AppendLog("Import enregistré dans l'historique.", TextMuted);
                 }
                 else
                 {
@@ -239,36 +193,6 @@ namespace FlorenceDore.Connecteur.App
             statusLabel.Text = a.Total > 0
                 ? $"{importName} — {libelleOnglet} : {a.Traitees}/{a.Total} lignes ({pct}%)"
                 : $"{importName} — {libelleOnglet} ({pct}%)";
-        }
-
-        /// <summary>Colore les lignes du journal moteur selon leur contenu (erreur, rejet, succès).</summary>
-        private void LogFromEngine(string message)
-        {
-            Color color = TextMuted;
-            if (message.Contains("ERREUR", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("REJETÉ", StringComparison.OrdinalIgnoreCase))
-                color = Red;
-            else if (message.Contains("absent", StringComparison.OrdinalIgnoreCase))
-                color = Orange;
-            else if (message.StartsWith("Fin du traitement", StringComparison.OrdinalIgnoreCase))
-                color = Green;
-            AppendLog(message, color);
-        }
-
-        /// <summary>
-        /// Journal de l'interface (fenêtre de log interne). Le journal détaillé de chaque traitement
-        /// est écrit par le moteur dans le dossier Journaux des paramètres.
-        /// </summary>
-        private void AppendLog(string message, Color color)
-        {
-            string timestamp = DateTime.Now.ToString("HH:mm:ss");
-            if (logTextBox == null) return;
-            logTextBox.SelectionStart = logTextBox.TextLength;
-            logTextBox.SelectionColor = TextFaint;
-            logTextBox.AppendText($"[{timestamp}]  ");
-            logTextBox.SelectionColor = color;
-            logTextBox.AppendText(message + Environment.NewLine);
-            logTextBox.ScrollToCaret();
         }
     }
 }

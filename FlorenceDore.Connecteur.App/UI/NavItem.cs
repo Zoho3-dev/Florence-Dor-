@@ -88,7 +88,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
             if (Active || _hover)
             {
-                using (GraphicsPath path = Rounded(r, 8))
+                using (GraphicsPath path = GraphicsHelper.CreateRoundedPathExact(r, 8))
                 using (SolidBrush b = new SolidBrush(Active ? BgActive : BgHover))
                     e.Graphics.FillPath(b, path);
             }
@@ -110,18 +110,6 @@ namespace FlorenceDore.Connecteur.App.UI
                 Rectangle tr = new Rectangle(r.X + 44, r.Y, r.Width - 48, r.Height);
                 e.Graphics.DrawString(Caption, f, tb, tr, sf);
             }
-        }
-
-        private GraphicsPath Rounded(Rectangle r, int radius)
-        {
-            GraphicsPath path = new GraphicsPath();
-            int d = radius * 2;
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
         }
     }
 }

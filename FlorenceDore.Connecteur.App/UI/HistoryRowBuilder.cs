@@ -23,9 +23,6 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Arrière-plan des surfaces.</summary>
         public Color BgWhite { get; init; }
 
-        /// <summary>Couleur de surbrillance de sélection.</summary>
-        public Color Accent { get; init; }
-
         /// <summary>Couleur des bordures.</summary>
         public Color BorderLight { get; init; }
 
@@ -61,20 +58,8 @@ namespace FlorenceDore.Connecteur.App.UI
       /// <summary>Glyphe Segoe MDL2 de l'action secondaire (défaut : téléchargement).</summary>
       public string ActionGlyph { get; init; } = "\uE896";
 
-      /// <summary>Image de l'action secondaire (ex. import.png).</summary>
-      public Image ActionImage { get; init; }
-
       /// <summary>Image en dernière colonne (ex. excel.png) — remplace le chevron ; clic = OpenDetail.</summary>
       public Image TrailingImage { get; init; }
-
-      /// <summary>Libellé colonne 0 (défaut IMPORT).</summary>
-      public string PrimaryHeader { get; init; }
-
-      /// <summary>Libellé colonne d'action (défaut EXPORT).</summary>
-      public string ActionHeader { get; init; } = "EXPORT";
-
-      /// <summary>Libellé dernière colonne (défaut vide / chevron).</summary>
-      public string TrailingHeader { get; init; }
 
       /// <summary>Si false, OpenDetail n'est déclenché que par l'icône trailing (Excel), pas par le clic ligne.</summary>
       public bool OpenDetailOnRowClick { get; init; } = true;
@@ -151,14 +136,13 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <param name="rec">Fiche d'import à afficher.</param>
         /// <param name="theme">Palette de couleurs du thème actif.</param>
         /// <param name="actions">Callbacks pour le détail, l'export et la suppression.</param>
-        /// <param name="selected">Indique si la ligne est actuellement sélectionnée.</param>
         /// <returns>Panneau de ligne prêt à être ajouté au conteneur de liste.</returns>
-        public static Panel Create(ImportRecord rec, HistoryRowTheme theme, HistoryRowActions actions, bool selected)
+        public static Panel Create(ImportRecord rec, HistoryRowTheme theme, HistoryRowActions actions)
         {
             bool ok = rec.IsOk;
             bool openOnRow = actions.OpenDetailOnRowClick;
-            Color rowBg = selected ? theme.Accent : theme.BgWhite;
-            Color hoverBg = selected ? theme.Accent : (theme.Dark ? Color.FromArgb(44, 51, 70) : Color.FromArgb(244, 245, 248));
+            Color rowBg = theme.BgWhite;
+            Color hoverBg = theme.Dark ? Color.FromArgb(44, 51, 70) : Color.FromArgb(244, 245, 248);
             Panel row = new Panel
             {
                 Height = 60,
@@ -256,9 +240,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 WireHover(badge);
             row.Controls.Add(badge);
 
-            Panel exportBtn = actions.ActionImage != null
-                ? CreateImageActionButton(actions.ActionImage, theme, () => actions.Export(rec))
-                : CreateActionButton(actions.ActionGlyph ?? "\uE896", theme, () => actions.Export(rec));
+            Panel exportBtn = CreateActionButton(actions.ActionGlyph, theme, () => actions.Export(rec));
             row.Controls.Add(exportBtn);
 
             Panel deleteBtn = CreateActionButton("\uE74D", theme, () => actions.Delete(rec), theme.Red, Color.White);

@@ -57,18 +57,10 @@ namespace FlorenceDore.Connecteur.Config
             get { return string.IsNullOrWhiteSpace(CategorieComptaVente) ? CategorieComptaVenteParDefaut : CategorieComptaVente.Trim(); }
         }
 
-        /// <summary>Statistique client qui reçoit la famille du client (FA_CodeFamille) : fixée dans le code, voir IntitulesSage.</summary>
-        public string StatistiqueFamilleClientEffective => IntitulesSage.StatistiqueFamilleClient;
-
-        // Intitulés des informations libres Sage (clients et documents) : fixés dans le code, voir IntitulesSage.
-        // Les anciennes clés de parametres.json (InfoLibreIdFlowork, InfoLibreClient2…, InfoLibreDonneurOrdre1…, StatistiqueFamilleClient)
-        // sont ignorées à la lecture et disparaissent au prochain enregistrement.
-
-        /// <summary>Intitulé de l'information libre client qui reçoit l'ID Flowork (CT_InformationLibre01).</summary>
-        public string InfoLibreIdFlowork => IntitulesSage.IdFlowork;
-
-        /// <summary>Intitulés des informations libres client, dans l'ordre CT_InformationLibre02 à 04.</summary>
-        public string[] InfosLibresClientEffectives => IntitulesSage.ClientsLibres02A04;
+        // Intitulés Sage (informations libres clients et documents, statistique « Famille client ») : fixés dans le
+        // code, voir IntitulesSage. Les anciennes clés de parametres.json (InfoLibreIdFlowork, InfoLibreClient2…,
+        // InfoLibreDonneurOrdre1…, StatistiqueFamilleClient) sont ignorées à la lecture et disparaissent au prochain
+        // enregistrement.
 
         /// <summary>
         /// Correspondance des codes taxe Flowork → Sage, « V20=4 ; V10=3 » : Flowork envoie V20 (dictionnaire),
@@ -92,12 +84,6 @@ namespace FlorenceDore.Connecteur.Config
 
         // Préfixe des pièces Flowork (PrefixePieceFlowork) : contrôle retiré le 03/12/2026, l'ancienne clé de
         // parametres.json est ignorée à la lecture et disparaît au prochain enregistrement.
-
-        /// <summary>
-        /// Intitulés des informations libres de document, dans l'ordre DO_InformationLibre01 à 04 (donneurs d'ordre,
-        /// e-mail, info libre 4 ; 69 caractères). Fixés dans le code, voir IntitulesSage.
-        /// </summary>
-        public string[] InfosLibresDocumentEffectives => IntitulesSage.Documents01A04;
 
         /// <summary>
         /// État de l'export des factures (heure du dernier passage), dans un sous-dossier de l'historique :

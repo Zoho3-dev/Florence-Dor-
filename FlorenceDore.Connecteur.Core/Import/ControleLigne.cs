@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using FlorenceDore.Connecteur.Excel;
 
@@ -35,7 +34,7 @@ namespace FlorenceDore.Connecteur.Import
 
                     case TypeChamp.Entier:
                         int entier;
-                        if (!int.TryParse(valeur, NumberStyles.Integer, CultureInfo.InvariantCulture, out entier))
+                        if (!LigneExcel.TryEntier(valeur, out entier))
                             erreurs.Add(champ.Nom + " : nombre entier attendu (« " + valeur + " »)");
                         else if (champ.ValeursAutorisees.Length > 0 && !champ.ValeursAutorisees.Contains(entier))
                             erreurs.Add(champ.Nom + " : valeur " + entier + " non autorisée (" + string.Join(", ", champ.ValeursAutorisees) + ")");
@@ -49,7 +48,7 @@ namespace FlorenceDore.Connecteur.Import
 
                     case TypeChamp.Date:
                         DateTime date;
-                        if (!DateTime.TryParse(valeur, CultureInfo.GetCultureInfo("fr-FR"), DateTimeStyles.None, out date))
+                        if (!LigneExcel.TryDate(valeur, out date))
                             erreurs.Add(champ.Nom + " : date attendue (« " + valeur + " »)");
                         break;
                 }

@@ -103,28 +103,18 @@ namespace FlorenceDore.Connecteur.App.UI
             old?.Dispose();
         }
 
+        /// <summary>
+        /// Contour de la carte (réduit d'un pixel pour la bordure) ou région de découpe (exacte). Le rayon est limité à
+        /// la moitié du plus petit côté, pour une carte très basse.
+        /// </summary>
         private static GraphicsPath RoundedRect(Rectangle r, int radius, bool shrinkForPen)
         {
-            if (shrinkForPen)
-            {
-                r.Width = Math.Max(r.Width - 1, 1);
-                r.Height = Math.Max(r.Height - 1, 1);
-            }
-            else
-            {
-                r.Width = Math.Max(r.Width, 1);
-                r.Height = Math.Max(r.Height, 1);
-            }
-
-            int rad = Math.Max(1, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
-            int d = rad * 2;
-            GraphicsPath path = new GraphicsPath();
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
+            int largeur = Math.Max(shrinkForPen ? r.Width - 1 : r.Width, 1);
+            int hauteur = Math.Max(shrinkForPen ? r.Height - 1 : r.Height, 1);
+            int rayon = Math.Max(1, Math.Min(radius, Math.Min(largeur, hauteur) / 2));
+            return shrinkForPen
+                ? GraphicsHelper.CreateRoundedPath(r, rayon)
+                : GraphicsHelper.CreateRoundedPathExact(new Rectangle(r.X, r.Y, largeur, hauteur), rayon);
         }
     }
 }

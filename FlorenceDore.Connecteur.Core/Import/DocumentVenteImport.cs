@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using ClosedXML.Excel;
 using FlorenceDore.Connecteur.Excel;
 using FlorenceDore.Connecteur.Sage;
 using Objets100cLib;
@@ -94,8 +93,8 @@ namespace FlorenceDore.Connecteur.Import
         public static List<string> ControlerEntete(LigneExcel entete)
         {
             var erreurs = new List<string>();
-            DateTime? debut = Date(entete, "DO_DebutPeriod");
-            DateTime? fin = Date(entete, "DO_FinPeriod");
+            DateTime? debut = entete.Date("DO_DebutPeriod");
+            DateTime? fin = entete.Date("DO_FinPeriod");
             if (entete.Entier("DO_Period") == 2 && (debut == null || fin == null))
                 erreurs.Add("DO_Period = 2 : DO_DebutPeriod et DO_FinPeriod obligatoires");
             if (debut != null && fin != null && fin < debut)
@@ -121,15 +120,6 @@ namespace FlorenceDore.Connecteur.Import
             if (taxe.HasValue && (taxe.Value < 0 || taxe.Value > 100))
                 erreurs.Add("DL_Taxe1 : taux de taxe impossible (" + taxe.Value.ToString(CultureInfo.InvariantCulture) + " %)");
             return erreurs;
-        }
-
-        /// <summary>Date d'une cellule (format lu par <see cref="LigneExcel"/>), null si vide ou illisible.</summary>
-        public static DateTime? Date(LigneExcel ligne, string champ)
-        {
-            string texte = ligne.Texte(champ);
-            DateTime date;
-            return texte != null && DateTime.TryParse(texte, CultureInfo.GetCultureInfo("fr-FR"), DateTimeStyles.None, out date)
-                ? date : (DateTime?)null;
         }
 
         /// <summary>Résultat d'un document créé (BL ou facture), relu dans Sage pour le fichier retour.</summary>
@@ -209,7 +199,7 @@ namespace FlorenceDore.Connecteur.Import
             var document = (IBODocumentVente3)process.Document;
             document.SetDefaultClient(client);
             document.DO_Piece = piece;
-            document.DO_Date = Date(entete, "DO_Date").Value;
+            document.DO_Date = entete.Date("DO_Date").Value;
             string referenceExterne = entete.Texte("DO_Ref");
             if (referenceExterne != null) document.DO_Ref = referenceExterne;
             for (short i = 1; i <= 4; i++)
@@ -220,7 +210,7 @@ namespace FlorenceDore.Connecteur.Import
             if (payeur != null) document.TiersPayeur = (IBOTiersPart3)payeur;
             if (lieu != null) document.LieuLivraison = lieu;
             if (contact != null) document.DO_Contact = contact;
-            DateTime? livraison = Date(entete, "DO_DateLivrRealisee");
+            DateTime? livraison = entete.Date("DO_DateLivrRealisee");
             if (livraison.HasValue) document.DO_DateLivrRealisee = livraison.Value;
             if (periodicite != null) document.Periodicite = periodicite;
             // Statut du fichier (0 saisi, 1 confirmé, 2 à facturer / à comptabiliser) ; vide → 2, comme avant.
@@ -244,8 +234,8 @@ namespace FlorenceDore.Connecteur.Import
                 }
             }
 
-            DateTime? debut = Date(entete, "DO_DebutPeriod");
-            DateTime? fin = Date(entete, "DO_FinPeriod");
+            DateTime? debut = entete.Date("DO_DebutPeriod");
+            DateTime? fin = entete.Date("DO_FinPeriod");
             if (debut.HasValue || fin.HasValue)
             {
                 // Champs natifs de la facture électronique, absents de l'interop V12.0 du poste de développement :
@@ -336,10 +326,8 @@ namespace FlorenceDore.Connecteur.Import
             string intitule;
             if (!sql.IntitulesLieux.TryGetValue(SageSql.Cle(tiers, numero.Value.ToString(CultureInfo.InvariantCulture)), out intitule))
                 throw new InvalidOperationException("Lieu de livraison LI_No " + numero + " inexistant pour le client " + tiers + ".");
-            foreach (IBOClientLivraison3 lieu in client.FactoryClientLivraison.List)
-                if (string.Equals(lieu.LI_Intitule, intitule, StringComparison.OrdinalIgnoreCase))
-                    return lieu;
-            throw new InvalidOperationException("Lieu de livraison « " + intitule + " » (LI_No " + numero + ") introuvable sur le client " + tiers + ".");
+            return LieuLivraisonImport.Trouver(client, intitule)
+                ?? throw new InvalidOperationException("Lieu de livraison « " + intitule + " » (LI_No " + numero + ") introuvable sur le client " + tiers + ".");
         }
 
         /// <summary>Contact du document : doit être un contact du client (nom, ou « nom prénom »).</summary>
@@ -361,10 +349,8 @@ namespace FlorenceDore.Connecteur.Import
         private static IBPPeriodicite Periodicite(BSCIALApplication100c gescom, int? indice)
         {
             if (!indice.HasValue) return null;
-            int position = 0;
-            foreach (IBPPeriodicite periodicite in gescom.FactoryPeriodicite.List)
-                if (++position == indice.Value) return periodicite;
-            throw new InvalidOperationException("Périodicité n° " + indice + " inexistante dans Sage (Paramètres société > Périodicités).");
+            return SageConnexion.ElementDeRang<IBPPeriodicite>(gescom.FactoryPeriodicite.List, indice.Value)
+                ?? throw new InvalidOperationException("Périodicité n° " + indice + " inexistante dans Sage (Paramètres société > Périodicités).");
         }
 
         /// <summary>

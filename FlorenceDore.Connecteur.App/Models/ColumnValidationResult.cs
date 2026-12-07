@@ -10,7 +10,6 @@
  * ---------------------------------------------------------------------------
  */
 using System.Collections.Generic;
-using System.Text;
 
 namespace FlorenceDore.Connecteur.App.Models
 {
@@ -28,40 +27,5 @@ namespace FlorenceDore.Connecteur.App.Models
 
         /// <summary>Indique si aucune colonne ne manque et aucune n'est inconnue.</summary>
         public bool IsValid => Missing.Count == 0 && Unknown.Count == 0;
-
-        /// <summary>Message détaillé et exploitable pour l'utilisateur métier.</summary>
-        public string FormatMessage(string importName)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine($"Le fichier « {importName} » est invalide.");
-            sb.AppendLine();
-
-            if (Missing.Count > 0)
-            {
-                sb.AppendLine("Colonnes manquantes :");
-                foreach (string col in Missing)
-                    sb.AppendLine("  - " + col);
-                sb.AppendLine();
-            }
-
-            if (Unknown.Count > 0)
-            {
-                sb.AppendLine("Colonnes inconnues :");
-                foreach (string col in Unknown)
-                    sb.AppendLine("  - " + col);
-                sb.AppendLine();
-            }
-
-            if (Detected.Count > 0)
-            {
-                sb.AppendLine("Colonnes détectées :");
-                foreach (string col in Detected)
-                    sb.AppendLine("  - " + col);
-                sb.AppendLine();
-            }
-
-            sb.Append("Corrigez les en-têtes Excel puis relancez l'import.");
-            return sb.ToString();
-        }
     }
 }

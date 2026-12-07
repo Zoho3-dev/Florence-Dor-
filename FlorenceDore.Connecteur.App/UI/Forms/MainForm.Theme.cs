@@ -48,13 +48,11 @@ namespace FlorenceDore.Connecteur.App
             BorderLight = palette.BorderLight;
             TextDark = palette.TextDark;
             TextMuted = palette.TextMuted;
-            TextFaint = palette.TextFaint;
             Secondary = palette.Secondary;
             Green = palette.Green;
             GreenBg = palette.GreenBg;
             Red = palette.Red;
             RedBg = palette.RedBg;
-            Orange = palette.Orange;
             BackColor = BgApp;
         }
 
@@ -108,16 +106,13 @@ namespace FlorenceDore.Connecteur.App
 
         private void RebuildUI()
         {
-            string rtf = null;
-            try { rtf = logTextBox?.Rtf; } catch { }
             string statusText = statusLabel?.Text;
             AppView view = _view;
 
             SuspendLayout();
             ViderControles(this);
             ApplyPalette();
-            BuildUI(false);
-            if (rtf != null) { try { logTextBox.Rtf = rtf; } catch { } }
+            BuildUI();
             if (statusText != null) statusLabel.Text = statusText;
             Navigate(view);
             ResumeLayout();

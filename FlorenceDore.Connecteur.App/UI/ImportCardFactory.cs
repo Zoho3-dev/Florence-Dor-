@@ -1,14 +1,13 @@
 /*
  * ImportCardFactory.cs — Fabrique des cartes d'import sur la page d'accueil.
  *
- * Rôle : assembler visuellement une carte d'import complète (icône, textes, badge, bouton).
- * Responsabilité : créer et mettre à jour les composants d'une carte selon le thème et l'état d'exécution.
+ * Rôle : assembler visuellement une carte d'import complète (icône, textes, bouton).
+ * Responsabilité : créer les composants d'une carte selon le thème.
  * Utilité : factoriser la construction des cartes d'import (un onglet Flowork par carte, plus l'import complet).
- * Interactions : Card, FlatButton, ImportCardState, GraphicsHelper, UiFonts ; consommée par la vue principale.
+ * Interactions : Card, FlatButton, GraphicsHelper, UiFonts ; consommée par la vue principale.
  */
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace FlorenceDore.Connecteur.App.UI
@@ -37,14 +36,6 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Action principale désactivée.</summary>
         public Color PrimaryDisabled { get; init; }
 
-        /// <summary>Couleur de succès.</summary>
-        public Color Green { get; init; }
-
-        /// <summary>Fond des badges de succès.</summary>
-        public Color GreenBg { get; init; }
-
-        /// <summary>Fond des zones secondaires.</summary>
-        public Color Secondary { get; init; }
     }
 
     /// <summary>Paramètres d'identité visuelle et textuelle d'une carte d'import.</summary>
@@ -79,7 +70,7 @@ namespace FlorenceDore.Connecteur.App.UI
     }
 
     /// <summary>
-    /// Fabrique les cartes d'import et gère l'affichage du badge d'état d'exécution.
+    /// Fabrique les cartes d'import.
     /// </summary>
     internal static class ImportCardFactory
     {
@@ -95,16 +86,15 @@ namespace FlorenceDore.Connecteur.App.UI
                 : Color.FromArgb(Math.Min(255, accent.R / 6 + 220), Math.Min(255, accent.G / 6 + 220), Math.Min(255, accent.B / 6 + 230));
 
         /// <summary>
-        /// Construit une carte d'import complète avec bouton de lancement, badge et libellé de dernier run.
+        /// Construit une carte d'import complète avec bouton de lancement et libellé de dernier run.
         /// </summary>
         /// <param name="request">Paramètres d'identité de la carte.</param>
         /// <param name="theme">Palette de couleurs du thème actif.</param>
         /// <param name="button">Bouton « Lancer l'import » créé.</param>
-        /// <param name="statusBadge">Badge d'état (Prêt / En cours / Importé).</param>
         /// <param name="lastRunLabel">Libellé de la date du dernier lancement.</param>
         /// <returns>Carte assemblée prête à être ajoutée au conteneur.</returns>
         public static Card Create(ImportCardRequest request, ImportCardTheme theme,
-            out FlatButton button, out Panel statusBadge, out Label lastRunLabel)
+            out FlatButton button, out Label lastRunLabel)
         {
             Color fond = request.CardBackground ?? theme.BgWhite;
             Card card = new Card
@@ -115,10 +105,6 @@ namespace FlorenceDore.Connecteur.App.UI
                 AccentColor = request.AccentColor,
                 AccentStripHeight = 3
             };
-
-            statusBadge = CreateStatusBadge(theme);
-            statusBadge.Visible = false;
-            card.Controls.Add(statusBadge);
 
             Panel iconBox = GraphicsHelper.CreateIconBox(
                 request.Glyph, request.IconBackground, request.IconForeground, 36, 12F, fond);
@@ -203,85 +189,6 @@ namespace FlorenceDore.Connecteur.App.UI
             lastRunRef.SizeChanged += (s, e) => Disposer();
 
             return card;
-        }
-
-        /// <summary>
-        /// Met à jour l'état visuel du badge (Prêt, En cours, Importé) et force son redessin.
-        /// </summary>
-        /// <param name="badge">Panneau du badge à mettre à jour.</param>
-        /// <param name="state">Nouvel état d'exécution.</param>
-        public static void UpdateBadge(Panel badge, ImportCardState state)
-        {
-            if (badge == null) return;
-            badge.Tag = state;
-            badge.Invalidate();
-        }
-
-        private static Panel CreateStatusBadge(ImportCardTheme theme)
-        {
-            Panel badge = new Panel
-            {
-                Size = new Size(96, 26),
-                BackColor = Color.Transparent,
-                Tag = ImportCardState.Ready
-            };
-            badge.Paint += (s, e) => PaintStatusBadge(badge, e.Graphics, theme);
-            return badge;
-        }
-
-        private static void PaintStatusBadge(Panel badge, Graphics graphics, ImportCardTheme theme)
-        {
-            ImportCardState state = badge.Tag is ImportCardState s ? s : ImportCardState.Ready;
-
-            Color bg, fg;
-            string text;
-            string glyph = null;
-            switch (state)
-            {
-                case ImportCardState.Running:
-                    bg = Color.FromArgb(38, theme.Primary);
-                    fg = theme.Primary;
-                    text = "En cours";
-                    glyph = "\uE895";
-                    break;
-                case ImportCardState.Done:
-                    bg = theme.GreenBg;
-                    fg = theme.Green;
-                    text = "Importé";
-                    glyph = "\uE73E";
-                    break;
-                default:
-                    bg = theme.Secondary;
-                    fg = theme.TextMuted;
-                    text = "Prêt";
-                    break;
-            }
-
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle r = badge.ClientRectangle;
-            r.Inflate(-1, -1);
-            using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 13);
-            using SolidBrush fill = new SolidBrush(bg);
-            graphics.FillPath(fill, path);
-
-            float x = 10;
-            if (state == ImportCardState.Ready)
-            {
-                using SolidBrush dot = new SolidBrush(theme.Green);
-                graphics.FillEllipse(dot, 10, 10, 6, 6);
-                x = 22;
-            }
-            else if (!string.IsNullOrEmpty(glyph))
-            {
-                using Font glyphFont = new Font("Segoe MDL2 Assets", 8.5F);
-                using SolidBrush textBrush = new SolidBrush(fg);
-                graphics.DrawString(glyph, glyphFont, textBrush, 8, 5);
-                x = 24;
-            }
-
-            using Font labelFont = UiFonts.SemiBold(8.5F);
-            using SolidBrush labelBrush = new SolidBrush(fg);
-            graphics.DrawString(text, labelFont, labelBrush, x, 5);
         }
     }
 }

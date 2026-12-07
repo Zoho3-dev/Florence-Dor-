@@ -74,7 +74,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Rectangle r = this.ClientRectangle;
             Color bg = !this.Enabled ? FillDisabled : (_hover ? FillHover : Fill);
 
-            using (GraphicsPath path = Rounded(r, Radius))
+            using (GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, Radius))
             {
                 using (SolidBrush b = new SolidBrush(bg))
                     e.Graphics.FillPath(b, path);
@@ -113,20 +113,6 @@ namespace FlorenceDore.Connecteur.App.UI
                     e.Graphics.DrawString(this.Text, this.Font, tb, r, sf);
                 }
             }
-        }
-
-        private GraphicsPath Rounded(Rectangle r, int radius)
-        {
-            r.Width = Math.Max(r.Width - 1, 1);
-            r.Height = Math.Max(r.Height - 1, 1);
-            GraphicsPath path = new GraphicsPath();
-            int d = radius * 2;
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
         }
     }
 }

@@ -57,8 +57,8 @@ namespace FlorenceDore.Connecteur.Import
         {
             return new IImportOnglet[]
             {
-                new FamilleClientImport(p.StatistiqueFamilleClientEffective),
-                new ClientImport(p.InfoLibreIdFlowork, p.InfosLibresClientEffectives, p.StatistiqueFamilleClientEffective),
+                new FamilleClientImport(IntitulesSage.StatistiqueFamilleClient),
+                new ClientImport(IntitulesSage.IdFlowork, IntitulesSage.ClientsLibres02A04, IntitulesSage.StatistiqueFamilleClient),
                 new ContactImport(),
                 new LieuLivraisonImport(),
                 new FamilleArticleImport(),
@@ -206,21 +206,19 @@ namespace FlorenceDore.Connecteur.Import
                 return resultat;
             }
 
-            List<string> entetes = LireEntetes(onglet);
             // Colonnes facultatives de fin (ajoutées après le dictionnaire) : ignorées si le fichier ne les a pas.
+            int nbEntetes = LireEntetes(onglet).Count;
             List<ChampSpec> champs = import.Champs.ToList();
-            while (champs.Count > 0 && champs[champs.Count - 1].Facultative && entetes.Count < champs.Count)
+            while (champs.Count > 0 && champs[champs.Count - 1].Facultative && nbEntetes < champs.Count)
                 champs.RemoveAt(champs.Count - 1);
-            List<string> attendus = champs.Select(c => c.Nom).ToList();
-            resultat.ColonnesAttendues = attendus;
+            // Contrôle avant l'ajout des colonnes STATUT et REMARQUE, qui écrivent dans la ligne d'en-tête.
+            string erreurEntetes = ControlerEntetes(onglet, champs, resultat);
+            List<string> attendus = resultat.ColonnesAttendues;
             int colonneStatut = FichierRetour.AjouterColonnes(onglet, attendus.Count);
-            if (!entetes.SequenceEqual(attendus))
+            if (erreurEntetes != null)
             {
                 resultat.Statut = StatutOnglet.Rejete;
-                resultat.ColonnesDetectees = entetes;
-                resultat.ColonnesManquantes = attendus.Except(entetes).ToList();
-                resultat.ColonnesInconnues = entetes.Where(e => e.Length > 0).Except(attendus).ToList();
-                resultat.Message = "En-têtes non conformes au dictionnaire. Attendu : " + string.Join(", ", attendus);
+                resultat.Message = erreurEntetes;
                 FichierRetour.RejeterOnglet(onglet, colonneStatut, resultat.Message);
                 _journal.Ecrire("[" + import.NomOnglet + "] REJETÉ : " + resultat.Message);
                 Signaler(progression, import, 0, 0, resultat);
@@ -439,6 +437,19 @@ namespace FlorenceDore.Connecteur.Import
         {
             if (progression != null)
                 progression.Report(new AvancementTraitement { Onglet = import.NomOnglet, Traitees = traitees, Total = total, Resultat = resultat });
+        }
+
+        /// <summary>En-têtes stricts (ordre et noms du dictionnaire) ; renvoie le motif de rejet, ou null si conformes.</summary>
+        private static string ControlerEntetes(IXLWorksheet onglet, IReadOnlyList<ChampSpec> champs, ResultatOnglet resultat)
+        {
+            List<string> entetes = LireEntetes(onglet);
+            List<string> attendus = champs.Select(c => c.Nom).ToList();
+            resultat.ColonnesAttendues = attendus;
+            if (entetes.SequenceEqual(attendus)) return null;
+            resultat.ColonnesDetectees = entetes;
+            resultat.ColonnesManquantes = attendus.Except(entetes).ToList();
+            resultat.ColonnesInconnues = entetes.Where(e => e.Length > 0).Except(attendus).ToList();
+            return "En-têtes non conformes au dictionnaire. Attendu : " + string.Join(", ", attendus);
         }
 
         private static List<string> LireEntetes(IXLWorksheet onglet)

@@ -69,9 +69,6 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Texte secondaire atténué.</summary>
         public Color TextMuted { get; init; }
 
-        /// <summary>Texte très discret (métadonnées).</summary>
-        public Color TextFaint { get; init; }
-
         /// <summary>Fond des zones secondaires.</summary>
         public Color Secondary { get; init; }
 
@@ -86,9 +83,6 @@ namespace FlorenceDore.Connecteur.App.UI
 
         /// <summary>Fond des badges d'erreur.</summary>
         public Color RedBg { get; init; }
-
-        /// <summary>Couleur d'avertissement (orange).</summary>
-        public Color Orange { get; init; }
 
         /// <summary>Palette complète pour le thème sombre.</summary>
         public static AppPalette Dark => new()
@@ -111,13 +105,11 @@ namespace FlorenceDore.Connecteur.App.UI
             BorderLight = Color.FromArgb(50, 58, 78),
             TextDark = Color.FromArgb(233, 236, 242),
             TextMuted = Color.FromArgb(158, 168, 186),
-            TextFaint = Color.FromArgb(120, 130, 150),
             Secondary = Color.FromArgb(44, 51, 70),
             Green = Color.FromArgb(74, 200, 130),
             GreenBg = Color.FromArgb(30, 52, 42),
             Red = Color.FromArgb(240, 104, 104),
-            RedBg = Color.FromArgb(58, 36, 40),
-            Orange = Color.FromArgb(236, 150, 44)
+            RedBg = Color.FromArgb(58, 36, 40)
         };
 
         /// <summary>Palette complète pour le thème clair.</summary>
@@ -141,13 +133,11 @@ namespace FlorenceDore.Connecteur.App.UI
             BorderLight = Color.FromArgb(228, 231, 236),
             TextDark = Color.FromArgb(45, 51, 68),
             TextMuted = Color.FromArgb(107, 114, 128),
-            TextFaint = Color.FromArgb(150, 160, 175),
             Secondary = Color.FromArgb(246, 247, 250),
             Green = Color.FromArgb(61, 184, 122),
             GreenBg = Color.FromArgb(232, 248, 240),
             Red = Color.FromArgb(224, 82, 82),
-            RedBg = Color.FromArgb(252, 236, 236),
-            Orange = Color.FromArgb(232, 148, 46)
+            RedBg = Color.FromArgb(252, 236, 236)
         };
     }
 }

@@ -45,7 +45,7 @@ namespace FlorenceDore.Connecteur.App.UI
         private Label _countLabel;
         private readonly List<ImportRowColumns.ColumnDef> _displayColumns = new();
         private readonly List<ImportRowColumns.ColumnDef> _availableColumns = new();
-        private HashSet<string> _selectedColumnKeys;
+        private readonly HashSet<string> _selectedColumnKeys;
         private readonly Dictionary<StatFilter, Panel> _metricTiles = new();
         private readonly List<ImportRowResult> _visibleRows = new();
         private int _hoverRowIndex = -1;
@@ -139,10 +139,12 @@ namespace FlorenceDore.Connecteur.App.UI
             _fichierGcmSage = fichierGcmSage;
             _kind = kind;
             _rows = rows ?? new List<ImportRowResult>();
+            _availableColumns.AddRange(ImportRowColumns.ForDisplay(kind, _rows));
+            _selectedColumnKeys = ImportRowColumns.DefaultSelection(_availableColumns);
+            _displayColumns.AddRange(ImportRowColumns.ApplySelection(_availableColumns, _selectedColumnKeys));
             _errors = errors ?? new List<ImportError>();
             _columnValidation = columnValidation;
             _fileName = record?.Fichier ?? "";
-            ImportErrorFormatter.EnrichRows(_rows, _errors);
             _filter = initialFilter;
             _dark = dark;
             _primary = primary;
@@ -198,7 +200,6 @@ namespace FlorenceDore.Connecteur.App.UI
                 Dock = DockStyle.Right,
                 BackColor = _bg
             };
-            _drawer.Paint += PaintDrawerShadow;
             backdrop.Controls.Add(_drawer);
 
             TableLayoutPanel layout = new TableLayoutPanel
@@ -260,26 +261,10 @@ namespace FlorenceDore.Connecteur.App.UI
             g.FillRectangle(brush, r);
         }
 
-        private void PaintDrawerShadow(object sender, PaintEventArgs e)
-        {
-            using Pen pen = new Pen(_border);
-            e.Graphics.DrawLine(pen, 0, 0, 0, _drawer.Height);
-            for (int i = 1; i <= 8; i++)
-            {
-                int alpha = Math.Max(0, 18 - i * 2);
-                using Pen shadow = new Pen(Color.FromArgb(alpha, 0, 0, 0));
-                e.Graphics.DrawLine(shadow, -i, 0, -i, _drawer.Height);
-            }
-        }
-
         private Panel BuildHeader()
         {
             Panel header = new Panel { Dock = DockStyle.Fill, BackColor = _bg, Padding = new Padding(PadX, 16, 16, 12) };
-            header.Paint += (s, e) =>
-            {
-                using Pen pen = new Pen(_border);
-                e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
-            };
+            AjouterFilet(header);
 
             Label kicker = new Label
             {
@@ -316,7 +301,7 @@ namespace FlorenceDore.Connecteur.App.UI
             };
             header.Controls.Add(sub);
 
-            Panel close = new Panel { Size = new Size(28, 28), Cursor = Cursors.Hand, BackColor = _bg };
+            Panel close = CreerBoutonDessine(new Size(28, 28), Close);
             close.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -328,14 +313,8 @@ namespace FlorenceDore.Connecteur.App.UI
                     using SolidBrush b = new SolidBrush(_bgMuted);
                     e.Graphics.FillPath(b, p);
                 }
-                using Font gf = new Font("Segoe MDL2 Assets", 9F);
-                using SolidBrush tb = new SolidBrush(hover ? _text : _textMuted);
-                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                e.Graphics.DrawString("\uE711", gf, tb, r, sf);
+                DessinerGlyphe(e.Graphics, "\uE711", hover ? _text : _textMuted, r);
             };
-            close.Click += (s, e) => Close();
-            close.MouseEnter += (s, e) => close.Invalidate();
-            close.MouseLeave += (s, e) => close.Invalidate();
             header.Controls.Add(close);
             header.Resize += (s, e) =>
             {
@@ -350,11 +329,7 @@ namespace FlorenceDore.Connecteur.App.UI
         private Panel BuildMetrics()
         {
             Panel bar = new Panel { Dock = DockStyle.Fill, BackColor = _bg, Padding = new Padding(PadX, 12, PadX, 12) };
-            bar.Paint += (s, e) =>
-            {
-                using Pen pen = new Pen(_border);
-                e.Graphics.DrawLine(pen, 0, bar.Height - 1, bar.Width, bar.Height - 1);
-            };
+            AjouterFilet(bar);
 
             TableLayoutPanel grid = new TableLayoutPanel
             {
@@ -437,11 +412,7 @@ namespace FlorenceDore.Connecteur.App.UI
             const int searchH = 34;
 
             Panel bar = new Panel { Dock = DockStyle.Fill, BackColor = _bg, Padding = new Padding(PadX, 10, PadX, 10) };
-            bar.Paint += (s, e) =>
-            {
-                using Pen pen = new Pen(_border);
-                e.Graphics.DrawLine(pen, 0, bar.Height - 1, bar.Width, bar.Height - 1);
-            };
+            AjouterFilet(bar);
 
             Panel searchWrap = new Panel { Height = searchH, BackColor = Color.Transparent };
             searchWrap.Paint += (s, e) =>
@@ -548,12 +519,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Action onClick,
             bool accentFill = false)
         {
-            Panel btn = new Panel
-            {
-                Size = new Size(width, height),
-                Cursor = Cursors.Hand,
-                BackColor = _bg
-            };
+            Panel btn = CreerBoutonDessine(new Size(width, height), onClick);
             btn.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -575,10 +541,40 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.DrawString(glyph, gf, tb, 10, 7);
                 e.Graphics.DrawString(label, tf, tb, 30, 7);
             };
+            return btn;
+        }
+
+        /// <summary>
+        /// Bouton du détail dessiné à la main (l'appelant ajoute le dessin) : main au survol, redessiné à l'entrée et
+        /// à la sortie de la souris.
+        /// </summary>
+        private Panel CreerBoutonDessine(Size taille, Action clic)
+        {
+            Panel btn = new Panel { Size = taille, Cursor = Cursors.Hand, BackColor = _bg };
             btn.MouseEnter += (s, e) => btn.Invalidate();
             btn.MouseLeave += (s, e) => btn.Invalidate();
-            btn.Click += (s, e) => onClick();
+            btn.Click += (s, e) => { if (btn.Enabled) clic(); };
             return btn;
+        }
+
+        /// <summary>Glyphe Segoe MDL2 centré dans le rectangle (boutons de fermeture et de pagination).</summary>
+        private static void DessinerGlyphe(Graphics g, string glyphe, Color couleur, Rectangle r)
+        {
+            using Font gf = new Font("Segoe MDL2 Assets", 9F);
+            using SolidBrush tb = new SolidBrush(couleur);
+            using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(glyphe, gf, tb, r, sf);
+        }
+
+        /// <summary>Filet de séparation à la couleur de bordure, en bas du panneau (ou en haut).</summary>
+        private void AjouterFilet(Panel panneau, bool enHaut = false)
+        {
+            panneau.Paint += (s, e) =>
+            {
+                int y = enHaut ? 0 : panneau.Height - 1;
+                using Pen pen = new Pen(_border);
+                e.Graphics.DrawLine(pen, 0, y, panneau.Width, y);
+            };
         }
 
         private Panel BuildTableHost()
@@ -694,11 +690,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 BackColor = _bg,
                 Padding = new Padding(PadX, 8, PadX, 8)
             };
-            bar.Paint += (s, e) =>
-            {
-                using Pen pen = new Pen(_border);
-                e.Graphics.DrawLine(pen, 0, 0, bar.Width, 0);
-            };
+            AjouterFilet(bar, enHaut: true);
 
             _prevPageBtn = CreatePagerButton("\uE72B", "Précédent", () => GoToPage(_currentPage - 1));
             _nextPageBtn = CreatePagerButton("\uE72A", "Suivant", () => GoToPage(_currentPage + 1));
@@ -754,7 +746,8 @@ namespace FlorenceDore.Connecteur.App.UI
             bar.Controls.Add(_pagePicker);
             bar.Controls.Add(_pageTotalLabel);
             bar.Controls.Add(_nextPageBtn);
-            bar.Resize += (s, e) =>
+            // Layout (et non Resize) : le bloc central est replacé aussi quand le libellé des lignes change de longueur.
+            bar.Layout += (s, e) =>
             {
                 int centerY = (bar.Height - _prevPageBtn.Height) / 2;
                 _prevPageBtn.Location = new Point(PadX, centerY);
@@ -782,7 +775,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
         private Panel CreatePagerButton(string glyph, string tooltip, Action onClick)
         {
-            Panel btn = new Panel { Size = new Size(32, 28), Cursor = Cursors.Hand, BackColor = _bg };
+            Panel btn = CreerBoutonDessine(new Size(32, 28), onClick);
             _infoBulles.SetToolTip(btn, tooltip);
             btn.Paint += (s, e) =>
             {
@@ -797,14 +790,8 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.FillPath(fill, path);
                 using Pen pen = new Pen(_border);
                 e.Graphics.DrawPath(pen, path);
-                using Font gf = new Font("Segoe MDL2 Assets", 9F);
-                using SolidBrush tb = new SolidBrush(enabled ? _text : _textMuted);
-                using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                e.Graphics.DrawString(glyph, gf, tb, r, sf);
+                DessinerGlyphe(e.Graphics, glyph, enabled ? _text : _textMuted, r);
             };
-            btn.MouseEnter += (s, e) => btn.Invalidate();
-            btn.MouseLeave += (s, e) => btn.Invalidate();
-            btn.Click += (s, e) => { if (btn.Enabled) onClick(); };
             return btn;
         }
 
@@ -996,7 +983,7 @@ namespace FlorenceDore.Connecteur.App.UI
         {
             using var dlg = new ErrorDetailForm(
                 $"Erreur — ligne {row.LineNumber}",
-                ImportErrorFormatter.FormatRowDetails(row, _errors),
+                ImportErrorFormatter.FormatRowDetails(row),
                 _bg, _bgCard, _text, _primary);
             dlg.ShowDialog(this);
         }
@@ -1045,7 +1032,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 ToolStripMenuItem item = new ToolStripMenuItem(col.Label)
                 {
                     CheckOnClick = true,
-                    Checked = col.Required || (_selectedColumnKeys?.Contains(col.Key) ?? false),
+                    Checked = col.Required || _selectedColumnKeys.Contains(col.Key),
                     Enabled = !col.Required,
                     Tag = col.Key
                 };
@@ -1060,7 +1047,6 @@ namespace FlorenceDore.Connecteur.App.UI
                         return;
                     }
 
-                    _selectedColumnKeys ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     if (item.Checked)
                         _selectedColumnKeys.Add(col.Key);
                     else
@@ -1111,21 +1097,6 @@ namespace FlorenceDore.Connecteur.App.UI
 
         private void RefreshTable()
         {
-            _availableColumns.Clear();
-            _availableColumns.AddRange(ImportRowColumns.ForDisplay(_kind, _rows));
-
-            if (_selectedColumnKeys == null)
-                _selectedColumnKeys = ImportRowColumns.DefaultSelection(_availableColumns);
-            else
-            {
-                // Conserve la sélection ; force les colonnes requises
-                foreach (ImportRowColumns.ColumnDef col in _availableColumns.Where(c => c.Required))
-                    _selectedColumnKeys.Add(col.Key);
-            }
-
-            _displayColumns.Clear();
-            _displayColumns.AddRange(ImportRowColumns.ApplySelection(_availableColumns, _selectedColumnKeys));
-
             _visibleRows.Clear();
             string q = (_searchQuery ?? "").Trim();
             bool hasQuery = q.Length > 0;
@@ -1137,8 +1108,6 @@ namespace FlorenceDore.Connecteur.App.UI
                     bool match = row.LineNumber.ToString().Contains(q, StringComparison.OrdinalIgnoreCase)
                         || ImportRowColumns.StatusLabel(row.Status).Contains(q, StringComparison.OrdinalIgnoreCase)
                         || (!string.IsNullOrEmpty(row.Error) && row.Error.Contains(q, StringComparison.OrdinalIgnoreCase))
-                        || (row.Status == ImportRowStatus.Error
-                            && ImportErrorFormatter.ResolveForRow(row, _errors).Contains(q, StringComparison.OrdinalIgnoreCase))
                         || row.Cells.Values.Any(v => (v ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
                     if (!match) continue;
                 }
@@ -1307,7 +1276,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 x += colWidths[col++];
 
                 // Déjà importé : la raison (« non modifié ») est affichée en gris, ce n'est pas une erreur.
-                string raison = isError ? ImportErrorFormatter.ResolveForRow(row, _errors)
+                string raison = isError ? ImportErrorFormatter.ResolveForRow(row)
                     : row.Status == ImportRowStatus.AlreadyImported ? RaisonDejaImporte(row.Error) : "";
                 DrawCell(g, raison, x, y, colWidths[col], isError ? _red : _textMuted, CellFont, PadCol);
 
@@ -1411,7 +1380,7 @@ namespace FlorenceDore.Connecteur.App.UI
             };
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
-            ImportRowCsvExporter.Export(this, sfd.FileName, _visibleRows, _errors);
+            ImportRowCsvExporter.Export(this, sfd.FileName, _visibleRows);
         }
 
         private Panel BuildColumnValidationPanel()

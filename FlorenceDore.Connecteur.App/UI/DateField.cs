@@ -29,9 +29,6 @@ namespace FlorenceDore.Connecteur.App.UI
         public Color TextColor { get; set; } = Color.FromArgb(30, 30, 40);
         public Color MutedColor { get; set; } = Color.FromArgb(120, 124, 135);
 
-        /// <summary>Déclenché quand la date change (sélection dans le calendrier ou clavier).</summary>
-        public event EventHandler ValueChanged;
-
         private DateTime _value = DateTime.Today;
         private bool _hover;
         private bool _open;
@@ -60,7 +57,6 @@ namespace FlorenceDore.Connecteur.App.UI
                 if (d == _value) return;
                 _value = d;
                 Invalidate();
-                ValueChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 

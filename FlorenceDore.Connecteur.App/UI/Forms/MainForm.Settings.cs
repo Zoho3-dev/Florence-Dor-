@@ -14,8 +14,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using FlorenceDore.Connecteur.App.Services;
 using FlorenceDore.Connecteur.App.UI;
@@ -31,15 +33,11 @@ namespace FlorenceDore.Connecteur.App
         private TextBox _setUtilisateur;
         private TextBox _setMotDePasse;
         private bool _motDePasseModifie;
-        private Label _setTestResultat;
-        private FlatButton _setTester;
         private TextBox _setSqlServeur;
         private TextBox _setSqlBase;
         private TextBox _setSqlUtilisateur;
         private TextBox _setSqlMotDePasse;
         private bool _sqlMotDePasseModifie;
-        private Label _setSqlResultat;
-        private FlatButton _setSqlTester;
         private TextBox _setEntree;
         private TextBox _setTraite;
         private TextBox _setSortie;
@@ -225,11 +223,11 @@ namespace FlorenceDore.Connecteur.App
 
         private Card BuildConnexionCard()
         {
-            _setMae = MakeExportTextBox();
+            _setMae = MakeSettingsTextBox();
             _setMae.Text = _parametres.SageFichierMae ?? "";
-            _setGcm = MakeExportTextBox();
+            _setGcm = MakeSettingsTextBox();
             _setGcm.Text = _parametres.SageFichierGcm ?? "";
-            _setUtilisateur = MakeExportTextBox();
+            _setUtilisateur = MakeSettingsTextBox();
             _setUtilisateur.Text = _parametres.SageUtilisateur ?? "";
             _setMotDePasse = CreerChampMotDePasse(!string.IsNullOrEmpty(_parametres.SageMotDePasseChiffre));
             _motDePasseModifie = false;
@@ -247,21 +245,39 @@ namespace FlorenceDore.Connecteur.App
 
             Card card = BuildSettingsFormCard("Connexion Sage",
                 "Bases Sage 100 V12 ouvertes par les Objets Métiers pour chaque import.", champs, 52);
+            AjouterBoutonTest(card, "Tester la connexion", 176, TesterConnexionAsync);
+            return card;
+        }
 
-            _setTester = new FlatButton
+        private Task TesterConnexionAsync(FlatButton bouton, Label resultat)
+        {
+            Parametres essai = _parametres.Copie();
+            essai.SageFichierMae = _setMae.Text.Trim();
+            essai.SageFichierGcm = _setGcm.Text.Trim();
+            essai.SageUtilisateur = _setUtilisateur.Text.Trim();
+            if (_motDePasseModifie) essai.SageMotDePasse = _setMotDePasse.Text;
+
+            return LancerTest(bouton, resultat, "Échec de la connexion : ", async () =>
             {
-                Text = "Tester la connexion",
+                await ExecuteurSage.ExecuterAsync(() => SageConnexion.Tester(essai));
+                return $"Connexion réussie à la base {essai.NomBase}.";
+            });
+        }
+
+        /// <summary>Bouton de test en bas de la carte, suivi à droite du libellé de son résultat.</summary>
+        private void AjouterBoutonTest(Card card, string texte, int largeur, Func<FlatButton, Label, Task> tester)
+        {
+            FlatButton bouton = new FlatButton
+            {
+                Text = texte,
                 Fill = Secondary,
                 FillHover = BorderLight,
                 FillDisabled = Secondary,
                 TextColor = TextDark,
-                Size = new Size(176, 36),
+                Size = new Size(largeur, 36),
                 Radius = 6
             };
-            _setTester.Clicked += async (s, e) => await TesterConnexionAsync();
-            card.Controls.Add(_setTester);
-
-            _setTestResultat = new Label
+            Label resultat = new Label
             {
                 Text = "",
                 Font = new Font("Segoe UI", 9F),
@@ -271,40 +287,39 @@ namespace FlorenceDore.Connecteur.App
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = BgWhite
             };
-            card.Controls.Add(_setTestResultat);
+            bouton.Clicked += async (s, e) => await tester(bouton, resultat);
+            card.Controls.Add(bouton);
+            card.Controls.Add(resultat);
             card.Resize += (s, e) =>
             {
-                _setTester.Location = new Point(24, card.Height - 60);
-                _setTestResultat.SetBounds(216, card.Height - 60, Math.Max(card.Width - 240, 100), 36);
+                bouton.Location = new Point(24, card.Height - 60);
+                resultat.SetBounds(24 + largeur + 16, card.Height - 60, Math.Max(card.Width - largeur - 64, 100), 36);
             };
-            return card;
         }
 
-        private async System.Threading.Tasks.Task TesterConnexionAsync()
+        /// <summary>
+        /// Test de connexion : bouton désactivé pendant le test, puis message de réussite (renvoyé par
+        /// <paramref name="tester"/>) en vert, ou <paramref name="echec"/> suivi de l'erreur en rouge.
+        /// </summary>
+        private async Task LancerTest(FlatButton bouton, Label resultat, string echec, Func<Task<string>> tester)
         {
-            Parametres essai = _parametres.Copie();
-            essai.SageFichierMae = _setMae.Text.Trim();
-            essai.SageFichierGcm = _setGcm.Text.Trim();
-            essai.SageUtilisateur = _setUtilisateur.Text.Trim();
-            if (_motDePasseModifie) essai.SageMotDePasse = _setMotDePasse.Text;
-
-            _setTester.Enabled = false;
-            _setTestResultat.ForeColor = TextMuted;
-            _setTestResultat.Text = "Connexion en cours…";
+            bouton.Enabled = false;
+            resultat.ForeColor = TextMuted;
+            resultat.Text = "Connexion en cours…";
             try
             {
-                await ExecuteurSage.ExecuterAsync(() => SageConnexion.Tester(essai));
-                _setTestResultat.ForeColor = Green;
-                _setTestResultat.Text = $"Connexion réussie à la base {essai.NomBase}.";
+                string message = await tester();
+                resultat.ForeColor = Green;
+                resultat.Text = message;
             }
             catch (Exception ex)
             {
-                _setTestResultat.ForeColor = Red;
-                _setTestResultat.Text = "Échec de la connexion : " + ex.Message;
+                resultat.ForeColor = Red;
+                resultat.Text = echec + ex.Message;
             }
             finally
             {
-                _setTester.Enabled = true;
+                bouton.Enabled = true;
             }
         }
 
@@ -314,13 +329,13 @@ namespace FlorenceDore.Connecteur.App
         {
             // Champs vides = valeurs déduites du .gcm saisi dans « Connexion Sage », affichées en grisé
             // et recalculées à chaque modification du chemin .gcm.
-            _setSqlServeur = MakeExportTextBox();
+            _setSqlServeur = MakeSettingsTextBox();
             _setSqlServeur.Text = _parametres.SqlServeur ?? "";
-            _setSqlBase = MakeExportTextBox();
+            _setSqlBase = MakeSettingsTextBox();
             _setSqlBase.Text = _parametres.SqlBase ?? "";
             MajValeursSqlDuGcm();
             _setGcm.TextChanged += (s, e) => MajValeursSqlDuGcm();
-            _setSqlUtilisateur = MakeExportTextBox();
+            _setSqlUtilisateur = MakeSettingsTextBox();
             _setSqlUtilisateur.Text = _parametres.SqlUtilisateur ?? "";
             _setSqlMotDePasse = CreerChampMotDePasse(!string.IsNullOrEmpty(_parametres.SqlMotDePasseChiffre));
             _sqlMotDePasseModifie = false;
@@ -337,36 +352,7 @@ namespace FlorenceDore.Connecteur.App
             Card card = BuildSettingsFormCard("Connexion SQL (lecture seule)",
                 "Lit les numéros attribués par Sage (lieux, contacts) que les Objets Métiers n'exposent. Aucune écriture.",
                 champs, 52);
-
-            _setSqlTester = new FlatButton
-            {
-                Text = "Tester la connexion SQL",
-                Fill = Secondary,
-                FillHover = BorderLight,
-                FillDisabled = Secondary,
-                TextColor = TextDark,
-                Size = new Size(196, 36),
-                Radius = 6
-            };
-            _setSqlTester.Clicked += async (s, e) => await TesterSqlAsync();
-            card.Controls.Add(_setSqlTester);
-
-            _setSqlResultat = new Label
-            {
-                Text = "",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = TextMuted,
-                AutoSize = false,
-                AutoEllipsis = true,
-                TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = BgWhite
-            };
-            card.Controls.Add(_setSqlResultat);
-            card.Resize += (s, e) =>
-            {
-                _setSqlTester.Location = new Point(24, card.Height - 60);
-                _setSqlResultat.SetBounds(236, card.Height - 60, Math.Max(card.Width - 260, 100), 36);
-            };
+            AjouterBoutonTest(card, "Tester la connexion SQL", 196, TesterSqlAsync);
             return card;
         }
 
@@ -381,7 +367,7 @@ namespace FlorenceDore.Connecteur.App
                 : "Introuvable dans le .gcm : à saisir";
         }
 
-        private async System.Threading.Tasks.Task TesterSqlAsync()
+        private Task TesterSqlAsync(FlatButton bouton, Label resultat)
         {
             Parametres essai = _parametres.Copie();
             essai.SageFichierGcm = _setGcm.Text.Trim(); // le .gcm saisi sert aussi à déduire serveur et base SQL
@@ -392,44 +378,31 @@ namespace FlorenceDore.Connecteur.App
 
             if (!essai.SqlConfiguree)
             {
-                _setSqlResultat.ForeColor = Red;
-                _setSqlResultat.Text = "Serveur SQL introuvable dans le .gcm : renseignez le serveur et la base SQL.";
-                return;
+                resultat.ForeColor = Red;
+                resultat.Text = "Serveur SQL introuvable dans le .gcm : renseignez le serveur et la base SQL.";
+                return Task.CompletedTask;
             }
 
-            _setSqlTester.Enabled = false;
-            _setSqlResultat.ForeColor = TextMuted;
-            _setSqlResultat.Text = "Connexion en cours…";
-            try
+            return LancerTest(bouton, resultat, "Échec de la connexion SQL : ", async () =>
             {
-                await System.Threading.Tasks.Task.Run(() => SageSql.Tester(essai));
-                _setSqlResultat.ForeColor = Green;
-                _setSqlResultat.Text = $"Connexion réussie : {essai.SqlServeurEffectif} · {essai.SqlBaseEffective} (lecture seule).";
-            }
-            catch (Exception ex)
-            {
-                _setSqlResultat.ForeColor = Red;
-                _setSqlResultat.Text = "Échec de la connexion SQL : " + ex.Message;
-            }
-            finally
-            {
-                _setSqlTester.Enabled = true;
-            }
+                await Task.Run(() => SageSql.Tester(essai));
+                return $"Connexion réussie : {essai.SqlServeurEffectif} · {essai.SqlBaseEffective} (lecture seule).";
+            });
         }
 
         // ─── Dossiers d'échange ────────────────────────────────────────────────
 
         private Card BuildDossiersCard()
         {
-            _setEntree = MakeExportTextBox();
+            _setEntree = MakeSettingsTextBox();
             _setEntree.Text = _parametres.DossierEntree ?? "";
-            _setTraite = MakeExportTextBox();
+            _setTraite = MakeSettingsTextBox();
             _setTraite.Text = _parametres.DossierTraite ?? "";
-            _setSortie = MakeExportTextBox();
+            _setSortie = MakeSettingsTextBox();
             _setSortie.Text = _parametres.DossierSortie ?? "";
-            _setLogs = MakeExportTextBox();
+            _setLogs = MakeSettingsTextBox();
             _setLogs.Text = _parametres.DossierLogs ?? "";
-            _setHistorique = MakeExportTextBox();
+            _setHistorique = MakeSettingsTextBox();
             _setHistorique.Text = _parametres.DossierHistorique ?? "";
 
             var champs = new List<Control>
@@ -448,17 +421,17 @@ namespace FlorenceDore.Connecteur.App
 
         private Card BuildReglesCard()
         {
-            _setNomFichier = MakeExportTextBox();
+            _setNomFichier = MakeSettingsTextBox();
             _setNomFichier.Text = _parametres.NomFichier ?? "";
-            _setCompteVente = MakeExportTextBox();
+            _setCompteVente = MakeSettingsTextBox();
             _setCompteVente.Text = _parametres.CompteVenteDefaut ?? "";
-            _setCategorie = MakeExportTextBox();
+            _setCategorie = MakeSettingsTextBox();
             _setCategorie.Text = _parametres.CategorieComptaVenteEffective;
             // Intitulés Sage (informations libres ID Flowork, clients 02 à 04, documents 01 à 04 ; statistique
             // « Famille client ») : fixés dans le code (IntitulesSage), plus réglés ici depuis le 03/12/2026.
-            _setJoursExport = MakeExportTextBox();
+            _setJoursExport = MakeSettingsTextBox();
             _setJoursExport.Text = _parametres.JoursExportFacturesEffectif.ToString(CultureInfo.InvariantCulture);
-            _setCodesTaxe = MakeExportTextBox();
+            _setCodesTaxe = MakeSettingsTextBox();
             _setCodesTaxe.Text = _parametres.CorrespondanceCodesTaxe ?? "";
 
             var champs = new List<Control>
@@ -591,7 +564,6 @@ namespace FlorenceDore.Connecteur.App
             statusLabel.Text = manquants.Count == 0
                 ? "Paramètres enregistrés"
                 : "Paramètres enregistrés — à compléter : " + string.Join(", ", manquants);
-            AppendLog("Paramètres enregistrés.", Green);
             BeginInvoke(new Action(RebuildUI));
         }
 
@@ -662,7 +634,7 @@ namespace FlorenceDore.Connecteur.App
         /// </summary>
         private TextBox CreerChampMotDePasse(bool enregistre)
         {
-            TextBox champ = MakeExportTextBox();
+            TextBox champ = MakeSettingsTextBox();
             champ.UseSystemPasswordChar = true;
             if (enregistre) champ.PlaceholderText = "•••••••• (enregistré, inchangé si vide)";
             return champ;
@@ -699,8 +671,73 @@ namespace FlorenceDore.Connecteur.App
 
             col.Controls.Add(saisie);
             col.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = BgWhite });
-            col.Controls.Add(BuildExportFieldLabelRow(label, hint, out _));
+            col.Controls.Add(BuildSettingsFieldLabel(label, hint));
             return col;
+        }
+
+        /// <summary>Libellé du champ (en gras, à gauche) et son aide (en petit, à droite).</summary>
+        private Panel BuildSettingsFieldLabel(string label, string hint)
+        {
+            Panel row = new Panel { Dock = DockStyle.Top, Height = 22, BackColor = BgWhite };
+            Label lbl = new Label
+            {
+                Text = label,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = TextDark,
+                AutoSize = true,
+                Dock = DockStyle.Left,
+                BackColor = BgWhite
+            };
+            Label hintLbl = new Label
+            {
+                Text = hint,
+                Font = new Font("Segoe UI", 7.5F),
+                ForeColor = TextMuted,
+                AutoSize = true,
+                Dock = DockStyle.Right,
+                BackColor = BgWhite
+            };
+            row.Controls.Add(hintLbl);
+            row.Controls.Add(lbl);
+            return row;
+        }
+
+        private TextBox MakeSettingsTextBox() => new TextBox
+        {
+            BorderStyle = BorderStyle.None,
+            Font = new Font("Consolas", 9.5F),
+            BackColor = BgWhite,
+            ForeColor = TextDark,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0)
+        };
+
+        /// <summary>Saisie sans bordure dans un cadre arrondi dessiné, souligné en couleur principale quand elle a le focus.</summary>
+        private Panel WrapBorderedInput(TextBox tb)
+        {
+            Panel wrap = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = BgWhite,
+                Margin = new Padding(0, 0, 0, 1),
+                Padding = new Padding(12, 8, 12, 8)
+            };
+            wrap.Paint += (_, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                // Inset 1px : évite que le trait bas soit clipé par le TableLayoutPanel
+                Rectangle r = new Rectangle(1, 1, Math.Max(1, wrap.Width - 3), Math.Max(1, wrap.Height - 3));
+                using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 6);
+                using SolidBrush b = new SolidBrush(BgWhite);
+                e.Graphics.FillPath(b, path);
+                bool focused = tb.Focused;
+                using Pen pen = new Pen(focused ? Primary : BorderLight, focused ? 1.5f : 1f);
+                e.Graphics.DrawPath(pen, path);
+            };
+            tb.GotFocus += (_, _) => wrap.Invalidate();
+            tb.LostFocus += (_, _) => wrap.Invalidate();
+            wrap.Controls.Add(tb);
+            return wrap;
         }
 
         private void ParcourirDossier(TextBox cible)
@@ -729,12 +766,12 @@ namespace FlorenceDore.Connecteur.App
 
         // ─── Reprise de Plastem : carte, Altaïs, thème ─────────────────────────
 
-        private Panel WrapSettingsCard(Control card, int marginBottom = 20)
+        private Panel WrapSettingsCard(Control card)
         {
             Panel wrap = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = card.Height + marginBottom,
+                Height = card.Height + 20,
                 BackColor = BgApp
             };
             card.Dock = DockStyle.Top;

@@ -12,6 +12,8 @@ namespace FlorenceDore.Connecteur.Excel
     /// </summary>
     public sealed class LigneExcel
     {
+        private static readonly CultureInfo Francais = CultureInfo.GetCultureInfo("fr-FR");
+
         private readonly Dictionary<string, string> _valeurs = new Dictionary<string, string>();
 
         public int Numero { get; private set; }
@@ -68,7 +70,7 @@ namespace FlorenceDore.Connecteur.Excel
         {
             int valeur;
             string texte = Texte(champ);
-            return texte != null && int.TryParse(texte, NumberStyles.Integer, CultureInfo.InvariantCulture, out valeur) ? valeur : (int?)null;
+            return texte != null && TryEntier(texte, out valeur) ? valeur : (int?)null;
         }
 
         public double? Decimal(string champ)
@@ -76,6 +78,26 @@ namespace FlorenceDore.Connecteur.Excel
             double valeur;
             string texte = Texte(champ);
             return texte != null && TryDecimal(texte, out valeur) ? valeur : (double?)null;
+        }
+
+        /// <summary>Date d'une cellule, null si vide ou illisible.</summary>
+        public DateTime? Date(string champ)
+        {
+            DateTime valeur;
+            string texte = Texte(champ);
+            return texte != null && TryDate(texte, out valeur) ? valeur : (DateTime?)null;
+        }
+
+        /// <summary>Entier sans séparateur, en culture invariante : même règle pour le contrôle et pour l'import.</summary>
+        public static bool TryEntier(string texte, out int valeur)
+        {
+            return int.TryParse(texte, NumberStyles.Integer, CultureInfo.InvariantCulture, out valeur);
+        }
+
+        /// <summary>Date au format français (jj/mm/aaaa, heure facultative) : même règle pour le contrôle et pour l'import.</summary>
+        public static bool TryDate(string texte, out DateTime valeur)
+        {
+            return DateTime.TryParse(texte, Francais, DateTimeStyles.None, out valeur);
         }
 
         /// <summary>Nombre fini uniquement : double.TryParse accepte aussi « NaN » et « Infinity », refusés ici.</summary>

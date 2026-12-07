@@ -41,8 +41,6 @@ namespace FlorenceDore.Connecteur.Export
 
         /// <summary>Plus proche échéance non réglée (F_DOCREGL) : lue pour l'historique, non écrite dans le fichier.</summary>
         public const string ColonneEcheance = "DO_DateEcheance";
-        /// <summary>N° du bon de livraison d'origine : lu, non écrit dans le fichier depuis le 01/12/2026.</summary>
-        public const string ColonnePieceBL = "DL_PieceBL";
 
         private readonly Parametres _p;
         private readonly Journal _journal;
@@ -210,7 +208,7 @@ namespace FlorenceDore.Connecteur.Export
         private List<Dictionary<string, object>> LireEntetes(DateTime? du, DateTime? au)
         {
             return SageSql.Requete(_p, RequeteEntetes(SageSql.ColonnesTable(_p, "F_DOCENTETE"), SageSql.ColonnesTable(_p, "F_DOCREGL"),
-                                                      _p.InfosLibresDocumentEffectives, TypesExportes, du, au),
+                                                      IntitulesSage.Documents01A04, TypesExportes, du, au),
                                    ParametresDates(du, au));
         }
 
@@ -284,7 +282,7 @@ namespace FlorenceDore.Connecteur.Export
                 + " ORDER BY e.DO_Date, e.DO_Piece";
         }
 
-        /// <summary>Lignes des factures envoyées (clé type|pièce), aux colonnes de l'onglet F_DOC_LIGNES VENTES, plus DL_PieceBL.</summary>
+        /// <summary>Lignes des factures envoyées (clé type|pièce), aux colonnes de l'onglet F_DOC_LIGNES VENTES.</summary>
         private List<Dictionary<string, object>> LireLignes(DateTime? du, DateTime? au, HashSet<string> cles)
         {
             return SageSql.Requete(_p, RequeteLignes(SageSql.ColonnesTable(_p, "F_DOCLIGNE"), TypesExportes, du, au),
@@ -302,7 +300,6 @@ namespace FlorenceDore.Connecteur.Export
             var select = DocumentVenteImport.ChampsLignes
                 .Select(c => colonnes.Contains(c.Nom) ? "l.[" + c.Nom + "] AS [" + c.Nom + "]" : "NULL AS [" + c.Nom + "]")
                 .ToList();
-            select.Add(colonnes.Contains(ColonnePieceBL) ? "l.DL_PieceBL AS [" + ColonnePieceBL + "]" : "NULL AS [" + ColonnePieceBL + "]");
             string ordre = colonnes.Contains("DL_Ligne") ? "l.DO_Piece, l.DL_Ligne" : "l.DO_Piece";
             return "SELECT " + string.Join(", ", select)
                 + " FROM F_DOCLIGNE l WHERE l.DO_Domaine = 0 AND l.DO_Type " + FiltreTypes(types)

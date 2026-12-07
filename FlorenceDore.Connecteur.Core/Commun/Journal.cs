@@ -4,14 +4,11 @@ using System.IO;
 namespace FlorenceDore.Connecteur.Commun
 {
     /// <summary>
-    /// Journal texte : un fichier par traitement, recopié à la console et transmis à l'interface (événement).
+    /// Journal texte : un fichier par traitement, recopié à la console.
     /// </summary>
     public sealed class Journal
     {
         public string Fichier { get; private set; }
-
-        /// <summary>Chaque ligne écrite (l'interface l'affiche en direct).</summary>
-        public event Action<string> LigneEcrite;
 
         public Journal(string dossier)
         {
@@ -24,8 +21,6 @@ namespace FlorenceDore.Connecteur.Commun
             string ligne = DateTime.Now.ToString("HH:mm:ss") + "  " + message;
             Console.WriteLine(ligne);
             File.AppendAllText(Fichier, DateTime.Now.ToString("yyyy-MM-dd ") + ligne + Environment.NewLine);
-            Action<string> abonnes = LigneEcrite;
-            if (abonnes != null) abonnes(ligne);
         }
     }
 }

@@ -31,10 +31,7 @@ namespace FlorenceDore.Connecteur.App
 {
   public partial class MainForm
   {
-    private Panel _exportHistoryHost;
-    private FlowLayoutPanel _exportHistoryList;
-    private Panel _exportHistoryScroll;
-    private Panel _exportHistoryHeader;
+    private HistoryTable _exportTable;
     private FlowLayoutPanel _exportStack;
     private Image _exportExcelIcon;
 
@@ -302,7 +299,6 @@ namespace FlorenceDore.Connecteur.App
       _facturesBouton.Enabled = false;
       _facturesBouton.Text = "Export en cours…";
       statusLabel.Text = "Export des factures en cours…";
-      AppendLog($"Début export des factures ({ExportFactures.LibellePeriode(du, au)})", TextDark);
 
       EntreeHistorique entree = null;
       string erreurFatale = null;
@@ -315,7 +311,6 @@ namespace FlorenceDore.Connecteur.App
       catch (Exception ex)
       {
         erreurFatale = ex.Message; // ex. dossier des journaux ou de l'historique inaccessible
-        AppendLog($"Erreur fatale : {ex.Message}", Red);
       }
       finally
       {
@@ -334,7 +329,6 @@ namespace FlorenceDore.Connecteur.App
       }
       bool erreur = entree.Statut == StatutTraitement.Erreur;
       statusLabel.Text = erreur ? "Export des factures interrompu" : "Export des factures terminé";
-      AppendLog("Export des factures : " + entree.Message, erreur ? Red : Green);
       MajCarteFactures();
       RefreshExportHistory();
       MessageBox.Show(this,
@@ -479,49 +473,6 @@ namespace FlorenceDore.Connecteur.App
       return bouton;
     }
 
-    private Panel BuildExportFieldLabelRow(string label, string hint, out Label hintLabel)
-    {
-      Panel row = new Panel { Dock = DockStyle.Top, Height = 22, BackColor = BgWhite };
-      Label lbl = new Label
-      {
-        Text = label,
-        Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-        ForeColor = TextDark,
-        AutoSize = true,
-        Dock = DockStyle.Left,
-        BackColor = BgWhite
-      };
-      Label hintLbl = new Label
-      {
-        Text = hint,
-        Font = new Font("Segoe UI", 7.5F),
-        ForeColor = TextMuted,
-        AutoSize = true,
-        Dock = DockStyle.Right,
-        BackColor = BgWhite
-      };
-      row.Controls.Add(hintLbl);
-      row.Controls.Add(lbl);
-      hintLabel = hintLbl;
-      return row;
-    }
-
-    private void PaintExportInputBorder(Panel wrap, Func<bool> isFocused)
-    {
-      wrap.Paint += (_, e) =>
-      {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        // Inset 1px : évite que le trait bas soit clipé par le TableLayoutPanel
-        Rectangle r = new Rectangle(1, 1, Math.Max(1, wrap.Width - 3), Math.Max(1, wrap.Height - 3));
-        using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 6);
-        using SolidBrush b = new SolidBrush(BgWhite);
-        e.Graphics.FillPath(b, path);
-        bool focused = isFocused();
-        using Pen pen = new Pen(focused ? Primary : BorderLight, focused ? 1.5f : 1f);
-        e.Graphics.DrawPath(pen, path);
-      };
-    }
-
     /// <summary>Pied de carte : filet de séparation et bouton d'action à droite (puces « Contenu » retirées le 03/12/2026).</summary>
     private Panel BuildExportCardFooter(FlatButton bouton)
     {
@@ -536,32 +487,6 @@ namespace FlorenceDore.Connecteur.App
       footer.Resize += (_, _) =>
         bouton.Location = new Point(footer.Width - bouton.Width - 24, 14);
       return footer;
-    }
-
-    private TextBox MakeExportTextBox() => new TextBox
-    {
-      BorderStyle = BorderStyle.None,
-      Font = new Font("Consolas", 9.5F),
-      BackColor = BgWhite,
-      ForeColor = TextDark,
-      Dock = DockStyle.Fill,
-      Margin = new Padding(0)
-    };
-
-    private Panel WrapBorderedInput(TextBox tb)
-    {
-      Panel wrap = new Panel
-      {
-        Dock = DockStyle.Fill,
-        BackColor = BgWhite,
-        Margin = new Padding(0, 0, 0, 1),
-        Padding = new Padding(12, 8, 12, 8)
-      };
-      PaintExportInputBorder(wrap, () => tb.Focused);
-      tb.GotFocus += (_, _) => wrap.Invalidate();
-      tb.LostFocus += (_, _) => wrap.Invalidate();
-      wrap.Controls.Add(tb);
-      return wrap;
     }
 
     // ─── Historique (identique à « Exécutions récentes » des imports) ──────
@@ -591,90 +516,19 @@ namespace FlorenceDore.Connecteur.App
       section.Controls.Add(title);
       section.Controls.Add(sub);
 
-      Card listCard = new Card
-      {
-        Location = new Point(0, 52),
-        Height = 360,
-        BackColor = BgWhite,
-        BorderColor = BorderLight,
-        Radius = 12,
-        AccentStripHeight = 0,
-        Padding = Padding.Empty
-      };
-
-      TableLayoutPanel listLayout = new TableLayoutPanel
-      {
-        Dock = DockStyle.Fill,
-        ColumnCount = 1,
-        RowCount = 2,
-        BackColor = BgWhite,
-        Margin = Padding.Empty,
-        Padding = Padding.Empty
-      };
-      listLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
-      listLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-      listCard.Controls.Add(listLayout);
-
-      Panel headerHost = new Panel
-      {
-        Dock = DockStyle.Fill,
-        BackColor = _dark ? Secondary : Color.FromArgb(248, 249, 251)
-      };
-      _exportHistoryHeader = HistoryRowBuilder.BuildTableHeader(
-        CreateHistoryRowTheme(),
+      HistoryRowTheme rowTheme = CreateHistoryRowTheme();
+      _exportTable = new HistoryTable(rowTheme, HistoryRowBuilder.BuildTableHeader(
+        rowTheme,
         actionHeader: "DÉPOSER",
         primaryHeader: "EXPORT",
-        trailingHeader: "EXCEL");
-      _exportHistoryHeader.Height = 38;
-      headerHost.Controls.Add(_exportHistoryHeader);
-      listLayout.Controls.Add(headerHost, 0, 0);
+        trailingHeader: "EXCEL"));
+      Card listCard = _exportTable.Card;
+      listCard.Location = new Point(0, 52);
+      listCard.Height = 360;
 
-      _exportHistoryScroll = new Panel
-      {
-        Dock = DockStyle.Fill,
-        AutoScroll = true,
-        BackColor = BgWhite
-      };
-      _exportHistoryList = new FlowLayoutPanel
-      {
-        Dock = DockStyle.Top,
-        AutoSize = true,
-        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        FlowDirection = FlowDirection.TopDown,
-        WrapContents = false,
-        BackColor = BgWhite,
-        Padding = Padding.Empty,
-        Margin = Padding.Empty
-      };
-      _exportHistoryScroll.Controls.Add(_exportHistoryList);
-      _exportHistoryScroll.Resize += (_, _) =>
-      {
-        SyncExportHistoryListWidth();
-        SyncExportHistoryHeaderWidth();
-      };
-      listLayout.Controls.Add(_exportHistoryScroll, 0, 1);
-
-      _exportHistoryHost = listCard;
       section.Controls.Add(listCard);
       section.Resize += (_, _) => listCard.Width = section.Width;
       return section;
-    }
-
-    private void SyncExportHistoryListWidth()
-    {
-      if (_exportHistoryList == null || _exportHistoryScroll == null) return;
-      int w = Math.Max(_exportHistoryScroll.ClientSize.Width, 200);
-      _exportHistoryList.Width = w;
-      foreach (Control c in _exportHistoryList.Controls)
-        c.Width = w;
-    }
-
-    private void SyncExportHistoryHeaderWidth()
-    {
-      if (_exportHistoryHeader == null || _exportHistoryScroll == null) return;
-      int w = Math.Max(_exportHistoryScroll.ClientSize.Width, 200);
-      _exportHistoryHeader.SetBounds(0, 0, w, 38);
-      _exportHistoryHeader.Invalidate();
     }
 
     /// <summary>
@@ -684,9 +538,8 @@ namespace FlorenceDore.Connecteur.App
     private List<EntreeHistorique> LoadRetours()
     {
       return SafeExecution.Ignore(() =>
-        ImportHistoryStore.LoadAll().Concat(ImportHistoryStore.LoadExports())
-          .Select(r => ImportHistoryStore.Get(r.Id))
-          .Where(e => e != null && !string.IsNullOrEmpty(e.FichierRetour) && e.Mode != ModeTraitement.Simulation)
+        ImportHistoryStore.LoadEntries()
+          .Where(e => !string.IsNullOrEmpty(e.FichierRetour) && e.Mode != ModeTraitement.Simulation)
           .OrderByDescending(e => e.Fin > e.Debut ? e.Fin : e.Debut)
           .ToList(),
         fallback: new List<EntreeHistorique>(), context: "LoadRetours");
@@ -694,44 +547,7 @@ namespace FlorenceDore.Connecteur.App
 
     private void RefreshExportHistory()
     {
-      if (_exportHistoryList == null) return;
-
-      List<EntreeHistorique> list = LoadRetours();
-
-      _exportHistoryList.SuspendLayout();
-      ViderControles(_exportHistoryList);
-
-      if (list.Count == 0)
-      {
-        Panel emptyWrap = new Panel { Height = 160, BackColor = BgWhite };
-        emptyWrap.Paint += (_, e) =>
-        {
-          e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-          Rectangle r = emptyWrap.ClientRectangle;
-          r.Inflate(-24, -16);
-          using Pen pen = new Pen(BorderLight, 1) { DashStyle = DashStyle.Dash };
-          using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 12);
-          e.Graphics.DrawPath(pen, path);
-        };
-        Label empty = new Label
-        {
-          Text = "Aucun fichier retour enregistré\nLancez un import pour produire le premier retour Flowork.",
-          Font = new Font("Segoe UI", 9.5F),
-          ForeColor = TextMuted,
-          AutoSize = false,
-          Size = new Size(440, 48),
-          TextAlign = ContentAlignment.MiddleCenter,
-          BackColor = BgWhite
-        };
-        emptyWrap.Resize += (_, _) => empty.Location = new Point((emptyWrap.Width - empty.Width) / 2, 56);
-        emptyWrap.Controls.Add(empty);
-        emptyWrap.Width = Math.Max(_exportHistoryScroll?.ClientSize.Width ?? 400, 200);
-        _exportHistoryList.Controls.Add(emptyWrap);
-        _exportHistoryList.ResumeLayout();
-        SyncExportHistoryListWidth();
-        SyncExportHistoryHeaderWidth();
-        return;
-      }
+      if (_exportTable == null) return;
 
       HistoryRowTheme rowTheme = CreateHistoryRowTheme();
       HistoryRowActions actions = new HistoryRowActions
@@ -741,22 +557,13 @@ namespace FlorenceDore.Connecteur.App
         Delete = DeleteHistoryRecord,
         OpenDetailOnRowClick = false,
         ActionGlyph = "\uE898", // Upload (flèche vers une barre) : redéposer le fichier
-        ActionHeader = "DÉPOSER",
-        TrailingHeader = "EXCEL",
         TrailingImage = GetExportAssetIcon("excel.png", ref _exportExcelIcon)
       };
 
-      foreach (EntreeHistorique entree in list)
-      {
-        ImportRecord rec = ToRetourRecord(entree);
-        Panel row = HistoryRowBuilder.Create(rec, rowTheme, actions, false);
-        row.Margin = Padding.Empty;
-        _exportHistoryList.Controls.Add(row);
-      }
-
-      _exportHistoryList.ResumeLayout();
-      SyncExportHistoryListWidth();
-      SyncExportHistoryHeaderWidth();
+      _exportTable.SetRows(
+        LoadRetours().ConvertAll<Control>(entree => HistoryRowBuilder.Create(ToRetourRecord(entree), rowTheme, actions)),
+        "Aucun fichier retour enregistré\nLancez un import pour produire le premier retour Flowork.",
+        440);
     }
 
     private static string NomRetour(EntreeHistorique e) =>
@@ -818,7 +625,6 @@ namespace FlorenceDore.Connecteur.App
         Directory.CreateDirectory(_parametres.DossierSortie);
         File.Copy(source, cible, true);
         statusLabel.Text = $"Fichier retour redéposé : {Path.GetFileName(cible)}";
-        AppendLog($"Fichier retour redéposé dans {_parametres.DossierSortie}.", Green);
       }
       catch (Exception ex)
       {

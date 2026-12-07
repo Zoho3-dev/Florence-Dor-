@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using FlorenceDore.Connecteur.Excel;
 using FlorenceDore.Connecteur.Sage;
-using Objets100cLib;
 
 namespace FlorenceDore.Connecteur.Import
 {
@@ -40,37 +39,7 @@ namespace FlorenceDore.Connecteur.Import
         public bool Importer(LigneExcel ligne, SageConnexion sage)
         {
             string code = ligne.Texte("FA_CodeFamille");
-            var fabrique = sage.Gescom.FactoryFamille;
-
-            bool existe = fabrique.ExistCode(FamilleType.FamilleTypeDetail, code);
-            IBOFamille3 famille = existe
-                ? fabrique.ReadCode(FamilleType.FamilleTypeDetail, code)
-                : (IBOFamille3)fabrique.Create();
-
-            try
-            {
-                if (!existe)
-                {
-                    famille.FA_CodeFamille = code;
-                    famille.FA_Type = FamilleType.FamilleTypeDetail;
-                }
-                famille.FA_Intitule = ligne.Texte("FA_Intitule");
-
-                if (existe)
-                {
-                    famille.Write();
-                }
-                else
-                {
-                    famille.SetDefault();
-                    famille.WriteDefault();
-                }
-            }
-            catch
-            {
-                if (famille.IsPersistant) famille.Read();
-                throw;
-            }
+            bool cree = FamilleDetail.Enregistrer(sage, code, ligne.Texte("FA_Intitule"), sansSuiviStock: false);
 
             // La famille devient aussi une valeur de la statistique client « Famille client » (liste de la fiche client).
             if (sage.IndexStatistiqueTiers(_statistiqueFamille) > 0)
@@ -85,7 +54,7 @@ namespace FlorenceDore.Connecteur.Import
                         + " » refusé par Sage (" + ex.Message.Trim() + ").", ex);
                 }
             }
-            return !existe;
+            return cree;
         }
 
         /// <summary>
@@ -94,8 +63,6 @@ namespace FlorenceDore.Connecteur.Import
         /// </summary>
         public string Avertissement(SageConnexion sage)
         {
-            if (string.IsNullOrWhiteSpace(_statistiqueFamille))
-                return "Statistique « Famille client » non définie dans le connecteur (Config/IntitulesSage.cs) : familles créées, mais non attribuables aux clients.";
             if (sage.IndexStatistiqueTiers(_statistiqueFamille) > 0) return null;
             return "Statistique client « " + _statistiqueFamille + " » absente de Sage : familles créées, mais non attribuables aux clients. "
                 + "La créer dans Paramètres société > Tiers > Statistiques, puis relancer l'import.";

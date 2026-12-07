@@ -94,6 +94,18 @@ namespace FlorenceDore.Connecteur.Sage
             return 0;
         }
 
+        /// <summary>
+        /// Élément de rang <paramref name="rang"/> d'une liste de Sage, en comptant à partir de 1 dans l'ordre de la
+        /// liste (ex. catégorie comptable 1 = France, périodicité 1 = première) ; null s'il n'existe pas.
+        /// </summary>
+        public static T ElementDeRang<T>(System.Collections.IEnumerable liste, int rang) where T : class
+        {
+            int position = 0;
+            foreach (object element in liste)
+                if (++position == rang) return (T)element;
+            return null;
+        }
+
         /// <summary>Ajoute la valeur à la liste (énumérés) de la statistique client si elle n'y figure pas.</summary>
         public void AssurerValeurStatistiqueTiers(string intitule, string valeur)
         {

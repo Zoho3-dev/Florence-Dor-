@@ -15,7 +15,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
-using System.Linq;
 using System.Windows.Forms;
 using FlorenceDore.Connecteur.App.Models;
 using FlorenceDore.Connecteur.App.Services;
@@ -33,7 +32,6 @@ namespace FlorenceDore.Connecteur.App
             public ImportKind? Kind { get; init; }
             public Card Card { get; set; }
             public FlatButton Button { get; set; }
-            public Panel Badge { get; set; }
             public Label LastRun { get; set; }
         }
 
@@ -180,68 +178,10 @@ namespace FlorenceDore.Connecteur.App
 
             stack.Controls.Add(runsHeader, 0, 2);
 
-            Card listCard = new Card
-            {
-                Dock = DockStyle.Fill,
-                BackColor = BgWhite,
-                BorderColor = BorderLight,
-                Radius = 12,
-                Padding = new Padding(0)
-            };
-
-            TableLayoutPanel listLayout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 2,
-                BackColor = BgWhite,
-                Margin = Padding.Empty,
-                Padding = Padding.Empty
-            };
-            listLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
-            listLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            listCard.Controls.Add(listLayout);
-
-            Panel headerHost = new Panel
-            {
-                Dock = DockStyle.Fill,
-                BackColor = _dark ? Secondary : Color.FromArgb(248, 249, 251)
-            };
-            _importsHistoryHeader = HistoryRowBuilder.BuildTableHeader(CreateHistoryRowTheme());
-            _importsHistoryHeader.Height = 38;
-            headerHost.Controls.Add(_importsHistoryHeader);
-            listLayout.Controls.Add(headerHost, 0, 0);
-
-            Panel listScroll = new Panel
-            {
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                BackColor = BgWhite
-            };
-            _importsListScroll = listScroll;
-
-            _historyList = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                BackColor = BgWhite,
-                Margin = Padding.Empty,
-                Padding = Padding.Empty
-            };
-            listScroll.Controls.Add(_historyList);
-            listLayout.Controls.Add(listScroll, 0, 1);
-
-            listScroll.Resize += (s, e) =>
-            {
-                SyncHistoryListWidth();
-                SyncImportsHistoryHeaderWidth();
-            };
-            _historyList.SizeChanged += (s, e) => SyncHistoryListWidth();
-
-            stack.Controls.Add(listCard, 0, 3);
+            HistoryRowTheme rowTheme = CreateHistoryRowTheme();
+            _importsTable = new HistoryTable(rowTheme, HistoryRowBuilder.BuildTableHeader(rowTheme));
+            _importsTable.Card.Dock = DockStyle.Fill;
+            stack.Controls.Add(_importsTable.Card, 0, 3);
 
             return content;
         }
@@ -265,30 +205,12 @@ namespace FlorenceDore.Connecteur.App
                 IconForeground = accent,
                 CardBackground = miseEnAvant ? fondViolet : (Color?)null,
                 CardBorder = miseEnAvant ? (_dark ? Color.FromArgb(88, 82, 150) : Color.FromArgb(215, 213, 249)) : (Color?)null
-            }, theme, out FlatButton button, out Panel badge, out Label lastRun);
+            }, theme, out FlatButton button, out Label lastRun);
             carte.Button = button;
-            carte.Badge = badge;
             carte.LastRun = lastRun;
             button.Clicked += async (s, e) => await RunImportAsync(carte);
             _cartes.Add(carte);
             return carte;
-        }
-
-        private void SyncHistoryListWidth()
-        {
-            if (_historyList == null || _importsListScroll == null) return;
-            int w = Math.Max(_importsListScroll.ClientSize.Width, 200);
-            _historyList.Width = w;
-            foreach (Control c in _historyList.Controls)
-                c.Width = w;
-        }
-
-        private void SyncImportsHistoryHeaderWidth()
-        {
-            if (_importsHistoryHeader == null || _importsListScroll == null) return;
-            int w = Math.Max(_importsListScroll.ClientSize.Width, 200);
-            _importsHistoryHeader.SetBounds(0, 0, w, 38);
-            _importsHistoryHeader.Invalidate();
         }
 
         private void UpdateImportCardLastRuns()
@@ -310,17 +232,14 @@ namespace FlorenceDore.Connecteur.App
         }
 
         /// <summary>
-        /// Recharge l'historique depuis le disque et rafraîchit la liste affichée (avec filtre de recherche).
+        /// Rafraîchit la liste affichée à partir de l'historique en mémoire, filtré par la recherche. Relire le disque
+        /// avant (ReloadHistoryFromDisk) quand l'historique a pu changer.
         /// </summary>
         private void RefreshHistory()
         {
-            if (_historyList == null) return;
+            if (_importsTable == null) return;
 
-            ReloadHistoryFromDisk();
             UpdateImportCardLastRuns();
-
-            _historyList.SuspendLayout();
-            ViderControles(_historyList);
 
             List<ImportRecord> visible = _history;
             string q = (_importsSearchQuery ?? "").Trim();
@@ -333,51 +252,14 @@ namespace FlorenceDore.Connecteur.App
                     || ((r.Statut ?? "").ToLowerInvariant().Contains(ql)));
             }
 
-            if (visible.Count == 0)
-            {
-                Panel emptyWrap = new Panel { Height = 160, BackColor = BgWhite };
-                emptyWrap.Paint += (s, e) =>
-                {
-                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    Rectangle r = emptyWrap.ClientRectangle;
-                    r.Inflate(-24, -16);
-                    using Pen pen = new Pen(BorderLight, 1) { DashStyle = DashStyle.Dash };
-                    using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 12);
-                    e.Graphics.DrawPath(pen, path);
-                };
-                Label empty = new Label
-                {
-                    Text = q.Length > 0
-                        ? $"Aucun résultat pour \"{q}\"."
-                        : "Aucun import enregistré\nLancez un import ci-dessus pour l'afficher ici.",
-                    Font = new Font("Segoe UI", 9.5F),
-                    ForeColor = TextMuted,
-                    AutoSize = false,
-                    Size = new Size(400, 48),
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    BackColor = BgWhite
-                };
-                emptyWrap.Resize += (s, e) => empty.Location = new Point((emptyWrap.Width - empty.Width) / 2, 56);
-                emptyWrap.Controls.Add(empty);
-                emptyWrap.Width = Math.Max(_importsListScroll?.ClientSize.Width ?? 400, 200);
-                _historyList.Controls.Add(emptyWrap);
-                _historyList.ResumeLayout();
-                SyncHistoryListWidth();
-                return;
-            }
-
             HistoryRowActions rowActions = CreateHistoryRowActions();
             HistoryRowTheme rowTheme = CreateHistoryRowTheme();
-
-            foreach (ImportRecord rec in visible)
-            {
-                Panel r = HistoryRowBuilder.Create(rec, rowTheme, rowActions, rec.Id == _selectedRunId);
-                r.Margin = Padding.Empty;
-                _historyList.Controls.Add(r);
-            }
-
-            _historyList.ResumeLayout();
-            SyncHistoryListWidth();
+            _importsTable.SetRows(
+                visible.ConvertAll<Control>(rec => HistoryRowBuilder.Create(rec, rowTheme, rowActions)),
+                q.Length > 0
+                    ? $"Aucun résultat pour \"{q}\"."
+                    : "Aucun import enregistré\nLancez un import ci-dessus pour l'afficher ici.",
+                400);
         }
 
         /// <summary>
@@ -385,7 +267,6 @@ namespace FlorenceDore.Connecteur.App
         /// </summary>
         private void OpenRunDrawer(ImportRecord rec)
         {
-            _selectedRunId = rec.Id;
             ImportKind kind = ImportKindResolver.Resolve(rec.Import);
             ImportRowsSnapshot snapshot = ImportHistoryStore.LoadSnapshot(rec.Id);
             List<ImportRowResult> rows = snapshot?.Rows;
@@ -402,8 +283,6 @@ namespace FlorenceDore.Connecteur.App
             {
                 drawer.ShowDialog(this);
             }
-            _selectedRunId = null;
-            RefreshHistory();
         }
 
         private ImportCardTheme CreateImportCardTheme() => new()
@@ -414,17 +293,13 @@ namespace FlorenceDore.Connecteur.App
             TextMuted = TextMuted,
             Primary = Primary,
             PrimaryHover = PrimaryHover,
-            PrimaryDisabled = PrimaryDisabled,
-            Green = Green,
-            GreenBg = GreenBg,
-            Secondary = Secondary
+            PrimaryDisabled = PrimaryDisabled
         };
 
         private HistoryRowTheme CreateHistoryRowTheme() => new()
         {
             Dark = _dark,
             BgWhite = BgWhite,
-            Accent = Accent,
             BorderLight = BorderLight,
             TextDark = TextDark,
             TextMuted = TextMuted,
@@ -482,9 +357,6 @@ namespace FlorenceDore.Connecteur.App
                 return;
             }
 
-            if (_lastImportId == rec.Id)
-                _lastImportId = null;
-
             ReloadHistoryFromDisk();
             RefreshHistory();
             RefreshExportHistory();
@@ -523,7 +395,6 @@ namespace FlorenceDore.Connecteur.App
                 MessageBox.Show(this, "L'historique n'a été vidé qu'en partie : " + ex.Message, "Vider l'historique",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-            _lastImportId = null;
             ReloadHistoryFromDisk();
             RefreshHistory();
             RefreshExportHistory();
@@ -545,7 +416,7 @@ namespace FlorenceDore.Connecteur.App
             };
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
-            ImportRowCsvExporter.Export(this, sfd.FileName, rows, snapshot.Errors);
+            ImportRowCsvExporter.Export(this, sfd.FileName, rows);
         }
 
         /// <summary>Largeur de la recherche de l'historique : réduite jusqu'à ce minimum quand la fenêtre est étroite.</summary>
@@ -710,12 +581,6 @@ namespace FlorenceDore.Connecteur.App
             cell.Padding = new Padding(0, 0, rightGap ? CardGap : 0, bottomGap ? CardGap : 0);
             cell.Controls.Add(card);
             return cell;
-        }
-
-        private void ResetAllImportCardBadges()
-        {
-            foreach (CarteImport carte in _cartes)
-                if (carte.Badge != null) carte.Badge.Visible = false;
         }
     }
 }
