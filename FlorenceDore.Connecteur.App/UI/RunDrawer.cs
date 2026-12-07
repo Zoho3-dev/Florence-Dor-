@@ -122,7 +122,7 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <param name="errors">Erreurs globales éventuelles de l'import.</param>
         /// <param name="initialFilter">Filtre de statut initial (Tous, Créé, Mis à jour, Erreur).</param>
         /// <param name="dark">Indique si le thème sombre est actif.</param>
-        /// <param name="fichierGcmSage">Base Sage (.gcm) : double-clic sur un document pour l'ouvrir dans Sage.</param>
+        /// <param name="fichierGcmSage">Base Sage (.gcm) : double-clic sur un document, un client ou un article pour l'ouvrir dans Sage.</param>
         public RunDrawer(
             Form owner,
             ImportRecord record,

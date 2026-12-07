@@ -3,7 +3,7 @@
  * Fichier : UI/RunDrawer.Tableau.cs (partial)
  * Rôle : Tableau paginé des lignes traitées dans le détail d'une exécution.
  * Responsabilité : Construction du tableau et de la pagination, dessin des en-têtes, cellules et badges
- *   de statut, survol, clic (erreur de la ligne) et double-clic (ouverture du document dans Sage).
+ *   de statut, survol, clic (erreur de la ligne) et double-clic (ouverture dans Sage du document, du client ou de l'article).
  * Interactions : RunDrawer (noyau), ImportRowColumns, OuvertureSage, ErrorDetailForm.
  * ---------------------------------------------------------------------------
  */
@@ -404,7 +404,7 @@ namespace FlorenceDore.Connecteur.App.UI
             ShowRowErrorPopup(row);
         }
 
-        /// <summary>Double-clic sur un document créé ou mis à jour : l'ouvre dans Sage Gestion commerciale.</summary>
+        /// <summary>Double-clic sur une ligne présente dans Sage (document, client ou article) : l'ouvre dans Sage Gestion commerciale.</summary>
         private void TableBody_MouseDoubleClick(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left)
@@ -414,12 +414,12 @@ namespace FlorenceDore.Connecteur.App.UI
             if (row == null || !PeutOuvrirDansSage(row))
                 return;
 
-            string erreur = OuvertureSage.OuvrirDocument(_fichierGcmSage, row);
+            string erreur = OuvertureSage.Ouvrir(_fichierGcmSage, row);
             if (erreur != null)
                 MessageBox.Show(this, erreur, "Ouvrir dans Sage", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        /// <summary>Base Sage connue (pas une simulation) et ligne correspondant à un document présent dans Sage.</summary>
+        /// <summary>Base Sage connue (pas une simulation) et ligne correspondant à un document, un client ou un article présent dans Sage.</summary>
         private bool PeutOuvrirDansSage(ImportRowResult row) =>
             _fichierGcmSage != null && OuvertureSage.PeutOuvrir(row);
 

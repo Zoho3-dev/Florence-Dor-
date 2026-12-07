@@ -81,6 +81,9 @@ namespace FlorenceDore.Connecteur.App.Models
         /// <summary>Statut de traitement de la ligne.</summary>
         public ImportRowStatus Status { get; set; }
 
+        /// <summary>Onglet d'origine de la ligne : il détermine ce que le double-clic ouvre dans Sage (document, client, article).</summary>
+        public ImportKind Kind { get; set; }
+
         /// <summary>Valeurs des colonnes indexées par leur nom technique.</summary>
         public Dictionary<string, string> Cells { get; set; } = new Dictionary<string, string>();
 

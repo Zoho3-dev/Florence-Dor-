@@ -142,6 +142,7 @@ namespace FlorenceDore.Connecteur.App.Services
             {
                 LineNumber = ligne.Ligne,
                 Status = ToStatus(ligne.Statut),
+                Kind = kindOnglet,
                 // La raison est aussi affichée pour un document déjà importé (« non modifié »).
                 Error = ligne.Statut == StatutLigne.Rejet || ligne.Statut == StatutLigne.DejaImporte ? (ligne.Remarque ?? "") : ""
             };
@@ -151,10 +152,9 @@ namespace FlorenceDore.Connecteur.App.Services
                 row.Cells[ImportRowColumns.KeyOnglet] = libelleOnglet;
                 row.Cells[ImportRowColumns.KeyCle] = Cle(kindOnglet, valeurs);
                 row.Cells[ImportRowColumns.KeyLibelle] = LibelleLigne(valeurs);
-                // N° et type de pièce gardés (non affichés) pour ouvrir le document dans Sage au double-clic.
-                if (kindOnglet == ImportKind.DocumentsVente)
-                    foreach (string cle in new[] { "DO_Piece", "DO_Type" })
-                        if (valeurs.TryGetValue(cle, out string valeur)) row.Cells[cle] = valeur ?? "";
+                // Codes gardés (non affichés) pour ouvrir dans Sage au double-clic : pièce et type, client ou article.
+                foreach (string cle in OuvertureSage.Champs(kindOnglet))
+                    if (valeurs.TryGetValue(cle, out string valeur)) row.Cells[cle] = valeur ?? "";
             }
             else
             {

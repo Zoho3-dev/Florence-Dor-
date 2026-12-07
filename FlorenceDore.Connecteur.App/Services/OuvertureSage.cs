@@ -1,6 +1,9 @@
 /*
- * OuvertureSage.cs — Ouvre un document de vente dans Sage Gestion commerciale (double-clic dans le détail d'un import).
- * Passe par la ligne de commande de Sage : GecoMaes.exe "<fichier .gcm>" -cmd="Document.Show(Type=…,Piece='…')".
+ * OuvertureSage.cs — Ouvre dans Sage Gestion commerciale ce que représente une ligne du détail d'un import (double-clic) :
+ *   le document de vente, la fiche du client (comptes, contacts, lieux de livraison) ou la fiche de l'article.
+ * Passe par la ligne de commande de Sage (manuel « Sage 100 Programmes externes », fonctions publiées de la Gestion
+ * commerciale) : GecoMaes.exe "<fichier .gcm>" -cmd="Document.Show(Type=…,Piece='…')", -cmd="Tiers.Show(Tiers='…')"
+ * ou -cmd="Article.Show(Article='…')".
  * Le mot de passe n'est jamais transmis : Sage le demande lui-même si besoin.
  */
 using System;
@@ -14,30 +17,36 @@ namespace FlorenceDore.Connecteur.App.Services
 {
     internal static class OuvertureSage
     {
-        /// <summary>DO_Type du fichier Flowork → type de document attendu par Document.Show.</summary>
+        /// <summary>DO_Type du fichier Flowork → type de document attendu par Document.Show (énumérateur du manuel Sage).</summary>
         private static readonly Dictionary<string, string> TypesDocument = new()
         {
-            ["3"] = "BonLivraisonClient", // à confirmer sur le serveur (seul FactureClient est vérifié)
+            ["3"] = "BonLivraisonClient",
             ["6"] = "FactureClient"
         };
 
         /// <summary>
-        /// N° de pièce Sage : lettres, chiffres et - _ . / uniquement (rien d'autre n'entre dans la commande).
+        /// Code Sage admis dans la commande : lettres, chiffres et - _ . / uniquement (rien d'autre n'entre dans la commande).
         /// \z et non $ : $ accepterait un saut de ligne final.
         /// </summary>
-        private static readonly Regex PieceValide = new(@"^[A-Za-z0-9_\-./]{1,13}\z");
+        private static readonly Regex CodeValide = new(@"^[A-Za-z0-9_\-./]+\z");
 
-        /// <summary>Vrai si la ligne est un document présent dans Sage (créé, mis à jour ou déjà importé) qu'on sait ouvrir.</summary>
-        public static bool PeutOuvrir(ImportRowResult ligne)
+        /// <summary>Colonnes du fichier dont le double-clic a besoin pour un onglet (gardées même si elles ne sont pas affichées).</summary>
+        public static IEnumerable<string> Champs(ImportKind onglet) => onglet switch
         {
-            if (ligne == null || ligne.Status == ImportRowStatus.Error) return false;
-            return PieceValide.IsMatch(Valeur(ligne, "DO_Piece")) && TypesDocument.ContainsKey(Valeur(ligne, "DO_Type"));
-        }
+            ImportKind.DocumentsVente => new[] { "DO_Piece", "DO_Type" },
+            ImportKind.Clients or ImportKind.Contacts or ImportKind.LieuxLivraison => new[] { "CT_Num" },
+            ImportKind.Articles => new[] { "AR_Ref" },
+            _ => Array.Empty<string>()
+        };
 
-        /// <summary>Lance Sage sur le document de la ligne. Retourne null si Sage est lancé, sinon le message d'erreur.</summary>
-        public static string OuvrirDocument(string fichierGcm, ImportRowResult ligne)
+        /// <summary>Vrai si la ligne est un document, un client ou un article présent dans Sage, qu'on sait ouvrir.</summary>
+        public static bool PeutOuvrir(ImportRowResult ligne) => Commande(ligne) != null;
+
+        /// <summary>Lance Sage sur ce que représente la ligne. Retourne null si Sage est lancé, sinon le message d'erreur.</summary>
+        public static string Ouvrir(string fichierGcm, ImportRowResult ligne)
         {
-            if (!PeutOuvrir(ligne)) return "Cette ligne ne correspond pas à un document de vente présent dans Sage.";
+            string commande = Commande(ligne);
+            if (commande == null) return "Cette ligne ne correspond pas à un document, un client ou un article présent dans Sage.";
             if (string.IsNullOrWhiteSpace(fichierGcm) || !File.Exists(fichierGcm))
                 return "Fichier de la base Sage (.gcm) introuvable : vérifier Paramètres > Connexion Sage.\n" + fichierGcm;
 
@@ -47,7 +56,6 @@ namespace FlorenceDore.Connecteur.App.Services
                 if (gecoMaes == null)
                     return "Sage Gestion commerciale (GecoMaes.exe) n'est pas installé sur ce poste.";
 
-                string commande = "Document.Show(Type=" + TypesDocument[Valeur(ligne, "DO_Type")] + ",Piece='" + Valeur(ligne, "DO_Piece") + "')";
                 using (Process.Start(new ProcessStartInfo
                 {
                     FileName = gecoMaes,
@@ -63,6 +71,41 @@ namespace FlorenceDore.Connecteur.App.Services
                 // Dossier Sage illisible, lancement refusé… : message à l'utilisateur, jamais d'exception non gérée.
                 return "Impossible de lancer Sage : " + ex.Message;
             }
+        }
+
+        /// <summary>
+        /// Commande Sage qui ouvre la ligne, ou null : ligne en erreur (rien dans Sage), onglet sans fenêtre Sage (familles),
+        /// code absent ou invalide. Contacts et lieux de livraison n'ont pas de fenêtre propre : la fiche du client les affiche.
+        /// Longueurs maximales des codes Sage : DO_Piece 13, CT_Num 17, AR_Ref 19.
+        /// </summary>
+        private static string Commande(ImportRowResult ligne)
+        {
+            if (ligne == null || ligne.Status == ImportRowStatus.Error) return null;
+            switch (ligne.Kind)
+            {
+                case ImportKind.DocumentsVente:
+                    string piece = Code(ligne, "DO_Piece", 13);
+                    return piece != null && TypesDocument.TryGetValue(Valeur(ligne, "DO_Type"), out string type)
+                        ? "Document.Show(Type=" + type + ",Piece='" + piece + "')"
+                        : null;
+                case ImportKind.Clients:
+                case ImportKind.Contacts:
+                case ImportKind.LieuxLivraison:
+                    string client = Code(ligne, "CT_Num", 17);
+                    return client == null ? null : "Tiers.Show(Tiers='" + client + "')";
+                case ImportKind.Articles:
+                    string article = Code(ligne, "AR_Ref", 19);
+                    return article == null ? null : "Article.Show(Article='" + article + "')";
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>Valeur de la colonne si c'est un code Sage admis d'au plus longueurMax caractères, sinon null.</summary>
+        private static string Code(ImportRowResult ligne, string cle, int longueurMax)
+        {
+            string valeur = Valeur(ligne, cle);
+            return valeur.Length <= longueurMax && CodeValide.IsMatch(valeur) ? valeur : null;
         }
 
         /// <summary>GecoMaes.exe dans un sous-dossier de Sage (ex. « Entreprise 100c », « Gestion commerciale 100c »).</summary>
