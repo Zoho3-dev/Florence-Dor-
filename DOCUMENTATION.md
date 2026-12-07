@@ -152,7 +152,7 @@ S'il est toujours absent, la ligne est rejetée (« Compte payeur … inexistant
 Pour ne pas créer de doublon, une ligne de l'onglet lieux avec LI_Principal = 1 :
 
 1. cherche un lieu du client portant le même LI_Intitule ;
-2. sinon reprend le lieu principal existant et le met à jour ;
+2. sinon reprend le lieu principal **créé par Sage avec le client**, reconnu à son intitulé (celui du client), et le met à jour. Un autre lieu principal (déjà importé, peut-être utilisé par des documents) n'est jamais renommé ni réécrit (07/12/2026) ;
 3. sinon crée le lieu.
 
 Le lieu est ensuite déclaré comme lieu principal du client. Si Sage refuse cette désignation, le lieu reste enregistré, le client est relu, et la ligne est rejetée avec « Lieu enregistré, mais désignation comme lieu principal refusée par Sage (…) ».
@@ -206,8 +206,9 @@ Si la statistique « Famille client » est absente de Sage, les familles sont to
 | AR_TauxTaxe | décimal | — | Non importé (le taux est porté par le code taxe) |
 | AR_CompteComptableVente | texte 13 | Paramétrage comptable vente : CompteG | Le compte doit exister ; vide → défaut |
 
-Le compte et le code taxe sont écrits sur la ligne **« Vente France »** du paramétrage comptable de vente de l'article (paramètre `CategorieComptaVente`, « Vente France » par défaut). La ligne est créée si l'article ne l'a pas ; les autres lignes (Vente CEE, Vente Export…) ne sont jamais modifiées. Catégorie absente de Sage : article rejeté avec « Catégorie comptable de vente « … » inexistante dans Sage ».
-Si l'article est enregistré mais que ce paramétrage échoue, la ligne est rejetée avec « Article enregistré, mais paramétrage comptable en erreur : … ».
+Le compte et le code taxe sont écrits sur la ligne **« Vente France »** du paramétrage comptable de vente de l'article (paramètre `CategorieComptaVente`, « Vente France » par défaut). La ligne est créée si l'article ne l'a pas ; les autres lignes (Vente CEE, Vente Export…) ne sont jamais modifiées.
+Le compte de vente, le code taxe et la catégorie sont contrôlés **avant** d'écrire l'article (depuis le 07/12/2026) : si l'un manque dans Sage, la ligne est rejetée et rien n'est écrit (« Compte de vente … inexistant dans Sage. », « Code taxe … inexistant dans Sage… », « Catégorie comptable de vente « … » inexistante dans Sage… »).
+Si Sage refuse ensuite l'écriture du paramétrage, l'article reste enregistré et la ligne est rejetée avec « Article enregistré, mais paramétrage comptable en erreur : … ».
 
 > Écart avec le dictionnaire du 16/11 : AR_CodeTaxe y est déclaré numérique, alors qu'un code taxe Sage est un texte (« V20 »). Le connecteur le traite comme un texte.
 
@@ -349,7 +350,11 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 | `<champ> : nombre entier attendu` / `nombre attendu` / `date attendue` | Format incorrect | Corriger la valeur |
 | `<champ> : valeur X non autorisée (…)` | Valeur hors liste du dictionnaire | Corriger la valeur |
 | `Famille X inexistante dans Sage.` | Article dont la famille n'existe pas | Envoyer la famille, ou corriger le code |
-| `Article enregistré, mais paramétrage comptable en erreur : …` | Compte de vente ou code taxe absent de Sage | Créer le compte / la taxe dans Sage, ou corriger |
+| `Compte de vente X inexistant dans Sage.` / `Code taxe X inexistant dans Sage…` / `Catégorie comptable de vente « … » inexistante dans Sage…` | Contrôlés avant l'écriture de l'article : rien n'est écrit | Créer le compte, la taxe ou la catégorie dans Sage, ou corriger (Paramètres > Règles d'import et d'export pour la correspondance des codes taxe et la catégorie) |
+| `Article enregistré, mais paramétrage comptable en erreur : …` | Sage refuse l'écriture du compte ou du code taxe sur l'article | Lire le message de Sage, corriger, puis renvoyer |
+| `Famille enregistrée, mais ajout à la statistique client « Famille client » refusé par Sage (…)` | La famille est créée, mais Sage refuse de l'ajouter à la liste de la statistique client | Lire le message de Sage ; ajouter la valeur à la main dans Paramètres société > Tiers > Statistiques si besoin |
+| `Ligne n : remise non appliquée comme demandé…` | Sage n'a pas gardé le type ou la valeur de la remise de la ligne n du fichier | Vérifier DL_Remise01REM_Valeur et DL_Remise01REM_Type |
+| `Article X : TVA de Sage illisible (…), comptée à 0 %` (remarque) | Les Objets Métiers n'ont pas pu lire la taxe de la ligne | Vérifier la TVA du document dans Sage |
 | `Le numéro X est déjà utilisé par un tiers qui n'est pas un client.` | CT_Num pris par un fournisseur, salarié… | Changer de numéro |
 | `Compte collectif X inexistant dans Sage.` | CG_NumPrinc inconnu | Créer le compte ou corriger |
 | `Pays « X » absent de la table des pays Sage.` | Pays mal orthographié ou « À PRÉCISER » | Utiliser l'intitulé exact de la table des pays Sage |
@@ -403,6 +408,7 @@ Les paramètres sont communs à la console et à l'interface, dans un fichier JS
 | JoursExportFactures | Non | `90` | Période d'export des factures en jours (§ 6.1), de 1 à 3650 ; 0, absent ou hors limites = 90. Modifiable dans les Paramètres (valeur hors limites refusée à l'enregistrement) |
 
 Le mot de passe est chiffré pour la machine : un fichier copié sur un autre poste demande de ressaisir le mot de passe (message « Mot de passe chiffré sur un autre poste… »).
+Dans les Paramètres, les champs de mot de passe ne sont jamais préremplis (le mot de passe n'est pas déchiffré dans l'interface) : « •••••••• (enregistré, inchangé si vide) » signale un mot de passe enregistré. Laissé vide, il est conservé ; une saisie le remplace.
 
 **Fichier illisible** (JSON abîmé ou mal modifié à la main) : l'interface s'ouvre avec les valeurs par défaut et le signale au démarrage. À l'enregistrement, elle demande confirmation et garde une copie de l'ancien fichier (`parametres.json.illisible`). La console s'arrête avec le code 2.
 Utiliser la **base de test** tant que la recette n'est pas validée.
@@ -435,6 +441,8 @@ FlorenceDore.Connecteur.exe --simulation        contrôles + fichier retour, rie
 FlorenceDore.Connecteur.exe --export-factures   export des factures 6 et 7 des 90 derniers jours, tout de suite
 ```
 
+`--simulation` et `--export-factures` ne se combinent pas (code 2) : l'export n'a pas de simulation et déposerait un vrai fichier pour Flowork.
+
 | Code de sortie | Signification |
 | --- | --- |
 | 0 | Traitement terminé, ou aucun fichier à traiter |
@@ -454,7 +462,7 @@ Fenêtre 1240 × 840 (minimum 1080 × 720) ; seule la couleur de marque (`Brand`
 | Sidebar | Pastille « FLORENCE DORÉ — Connecteur Sage V12 », navigation **Imports / Exports / Paramètres**, version et logo Altaïs en bas |
 | En-tête | Titre de la vue suivi de la mention **« Altaïs – Tout pour la gestion »** (toutes les vues), sous-titre ; recherche dans l'historique (vue Imports) |
 | Imports | Cartes dans l'ordre imposé : **Import complet**, Familles clients, Comptes clients, Contacts, Lieux de livraison, Familles articles, Articles, Documents de vente (entêtes et lignes : bons de livraison type 3 et factures type 6). **Lancer l'import** ouvre le choix du fichier sur le dossier d'entrée. 2 lignes de 4 cartes, l'import complet sur fond violet clair. Puis « Exécutions récentes » : recherche (à côté de « Vider l'historique »), ouvrir le détail, exporter les lignes en CSV, supprimer, vider l'historique |
-| Détail d'exécution | Ouvert automatiquement à la fin d'un import : tuiles Lignes / Créées / Mises à jour / Erreurs (filtres), recherche, choix des colonnes (selon l'onglet ; pour l'import complet : onglet, clé, libellé), pagination, export CSV, détail d'erreur ; colonnes manquantes / inconnues si les en-têtes sont rejetés. **Double-clic sur un document** (bon de livraison ou facture créé ou mis à jour, hors simulation) : l'ouvre dans Sage avec `GecoMaes.exe "<base .gcm>" -cmd="Document.Show(Type=…,Piece='…')"` (GecoMaes.exe cherché dans Program Files\Sage ; Sage demande le mot de passe s'il n'est pas ouvert, le connecteur ne le transmet jamais). Type 6 = `FactureClient` (vérifié) ; type 3 = `BonLivraisonClient` (à confirmer) — `Services/OuvertureSage.cs` |
+| Détail d'exécution | Ouvert automatiquement à la fin d'un import : tuiles Lignes / Créées / Mises à jour / Erreurs (filtres), recherche, choix des colonnes (selon l'onglet ; pour l'import complet : onglet, clé, libellé), pagination (autant de lignes entières par page que la hauteur de la fenêtre en affiche, ex. 18 en plein écran 1080p ; recalculé si la fenêtre change de taille), export CSV, détail d'erreur ; colonnes manquantes / inconnues si les en-têtes sont rejetés. **Double-clic sur un document** (bon de livraison ou facture créé ou mis à jour, hors simulation) : l'ouvre dans Sage avec `GecoMaes.exe "<base .gcm>" -cmd="Document.Show(Type=…,Piece='…')"` (GecoMaes.exe cherché dans Program Files\Sage ; Sage demande le mot de passe s'il n'est pas ouvert, le connecteur ne le transmet jamais). Type 6 = `FactureClient` (vérifié) ; type 3 = `BonLivraisonClient` (à confirmer) — `Services/OuvertureSage.cs` |
 | Exports | Carte « Factures et factures comptabilisées » (types 6 et 7 ; icône dossier en haut à droite pour ouvrir le dossier d'export ; période exportée Du / Au pré-remplie avec les 90 derniers jours, date du dernier export affichée en information, **Générer l'export**) ; exécutions récentes des fichiers renvoyés (retours d'import et exports de factures) : ouvrir (Excel), redéposer dans le dossier d'export, supprimer |
 | Paramètres | Environnement (lecture seule) ; Connexion Sage + **Tester la connexion** ; Connexion SQL en lecture seule + **Tester la connexion SQL** ; dossiers d'échange (Parcourir…) ; règles d'import et d'export (nom du fichier Flowork, compte de vente par défaut, catégorie comptable de vente, correspondance des codes taxe, période d'export des factures) ; **Enregistrer les paramètres** ; thème ; À propos Altaïs |
 | Pied de page | Pastille d'état, texte de statut, barre de progression de l'import en cours |
@@ -589,7 +597,7 @@ Non testé ici, faute de base Sage ouverte par les Objets Métiers sur ce poste 
 
 - LI_No et CT_No ne sont pas exposés par les Objets Métiers : sans connexion SQL configurée (ou si elle échoue), ils ne sont pas renvoyés ; les lignes restent OK et l'onglet porte un avertissement (journal, détail de l'exécution).
 - Les ID Flowork en double (23 dans la base de 768) ne sont pas détectés : chaque client reçoit l'ID envoyé.
-- La simulation ne contrôle pas ce qui dépend de Sage (familles, comptes, pays, clients existants) ; pour les documents de vente, elle contrôle clients, articles, lieux et doublons si la lecture SQL est configurée.
+- La simulation ne contrôle pas ce qui dépend de Sage (familles, comptes, pays, clients existants) ; pour les documents de vente, elle contrôle clients, articles, lieux et doublons si la lecture SQL est configurée. Un document déjà présent dans Sage sort « déjà importé », sans autre contrôle, comme en réel (07/12/2026).
 - **Dates de période des documents (DO_DebutPeriod / DO_FinPeriod)** : présentes dans la base SQL V12 mais **absentes de l'interop Objets Métiers V12.0** du poste de développement (vérifié par réflexion le 27/11/2026, comme DO_EStatut). Le connecteur tente de les écrire par nom ; si les Objets Métiers du serveur ne les exposent pas, le BL est créé sans elles, avec une remarque. C'est l'un des trois champs transmis dans la facture électronique : **décision à prendre par Altaïs** (mise à jour des Objets Métiers, écriture SQL contrôlée, ou saisie manuelle).
 - Paramétrage Sage à faire une fois avant les documents : informations libres de document « Donneur Ordre 1 », « Donneur Ordre 2 », « Email Donneur Ordre », « DO Info libre 04 » (69 caractères) ; informations libres client 2 à 4 (intitulés à reporter dans les Paramètres) ; vérifier les périodicités d'indice 1 et 2 et l'ordre des catégories comptables de vente (1 France, 2 CEE, 3 Export).
 - Tranchés le 01/12/2026 : infos libres de document à 69 caractères, DO_InformationLibre04 importée, aucune colonne ajoutée à l'export, périmètre de l'export (6 et 7 sur 90 jours, tout renvoyé), BL (3) et factures (6) importés. Restent à confirmer : compte de vente par défaut (70710000 à aligner sur le compte réel de Sage), nom de la colonne N_CatTarif (elle alimente la catégorie comptable : « N_CatCompta » serait plus juste).

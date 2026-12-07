@@ -740,7 +740,7 @@ namespace FlorenceDore.Connecteur.App
         Export = RedeposerRetour,
         Delete = DeleteHistoryRecord,
         OpenDetailOnRowClick = false,
-        ActionGlyph = "",
+        ActionGlyph = "\uE898", // Upload (flèche vers une barre) : redéposer le fichier
         ActionHeader = "DÉPOSER",
         TrailingHeader = "EXCEL",
         TrailingImage = GetExportAssetIcon("excel.png", ref _exportExcelIcon)

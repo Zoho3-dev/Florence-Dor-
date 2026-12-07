@@ -320,7 +320,11 @@ namespace FlorenceDore.Connecteur.Import
                 LigneExcel entete = document.Entete.Ligne;
                 string tiers = entete.Texte("DO_Tiers");
                 if (pieces.Contains(document.Piece))
+                {
+                    // Comme en réel : un document déjà dans Sage est ignoré, sans autre contrôle.
                     document.DejaImporte = "Déjà importé : le numéro " + document.Piece + " est déjà utilisé dans Sage (non modifié).";
+                    continue;
+                }
                 if (!clients.Contains(tiers))
                     document.Erreurs.Add("Client " + tiers + " inexistant dans Sage.");
                 string payeur = entete.Texte("CT_NumPayeur");

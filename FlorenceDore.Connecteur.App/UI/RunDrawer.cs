@@ -62,7 +62,11 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Menu « Colonnes » ouvert, libéré à la fermeture du détail s'il est encore affiché.</summary>
         private ContextMenuStrip _menuColonnes;
 
-        private const int PageSize = 15;
+        /// <summary>
+        /// Lignes par page : autant que la hauteur visible du tableau en affiche (il n'a pas de défilement).
+        /// Recalculé à chaque redimensionnement, voir <see cref="AjusterPagination"/>.
+        /// </summary>
+        private int _pageSize = 15;
 
         private readonly Color _bg;
         private readonly Color _bgCard;
@@ -673,7 +677,7 @@ namespace FlorenceDore.Connecteur.App.UI
                     _tableBody.Invalidate();
                 }
             };
-            _tableBody.Resize += (s, e) => _tableBody.Invalidate();
+            _tableBody.Resize += (s, e) => AjusterPagination();
 
             host.Controls.Add(_tableBody);
             host.Controls.Add(_pagerBar);
@@ -804,16 +808,34 @@ namespace FlorenceDore.Connecteur.App.UI
             return btn;
         }
 
-        private int TotalPages => _visibleRows.Count == 0 ? 1 : (int)Math.Ceiling(_visibleRows.Count / (double)PageSize);
+        private int TotalPages => _visibleRows.Count == 0 ? 1 : (int)Math.Ceiling(_visibleRows.Count / (double)_pageSize);
 
         private int PageRowCount
         {
             get
             {
                 if (_visibleRows.Count == 0) return 0;
-                int start = _currentPage * PageSize;
-                return Math.Min(PageSize, _visibleRows.Count - start);
+                int start = _currentPage * _pageSize;
+                return Math.Min(_pageSize, _visibleRows.Count - start);
             }
+        }
+
+        /// <summary>
+        /// Adapte la taille de page à la hauteur visible du tableau, en gardant à l'écran la première ligne affichée.
+        /// </summary>
+        private void AjusterPagination()
+        {
+            int hauteur = _tableBody.ClientSize.Height;
+            int taille = hauteur / RowHeight;
+            if (hauteur >= RowHeight && taille != _pageSize)   // hauteur nulle : fenêtre réduite, rien à recalculer
+            {
+                int premiere = _currentPage * _pageSize;
+                _pageSize = taille;
+                _currentPage = premiere / taille;
+                _hoverRowIndex = -1;
+                UpdatePager();
+            }
+            _tableBody.Invalidate();
         }
 
         private void GoToPage(int page)
@@ -841,8 +863,8 @@ namespace FlorenceDore.Connecteur.App.UI
                 return;
             }
 
-            int start = _currentPage * PageSize + 1;
-            int end = Math.Min(start + PageSize - 1, _visibleRows.Count);
+            int start = _currentPage * _pageSize + 1;
+            int end = Math.Min(start + _pageSize - 1, _visibleRows.Count);
 
             if (_pageLabel != null)
                 _pageLabel.Text = $"Lignes {start}–{end} sur {_visibleRows.Count}";
@@ -925,7 +947,7 @@ namespace FlorenceDore.Connecteur.App.UI
         private ImportRowResult RowAt(int y)
         {
             int index = y / RowHeight;
-            return y >= 0 && index < PageRowCount ? _visibleRows[_currentPage * PageSize + index] : null;
+            return y >= 0 && index < PageRowCount ? _visibleRows[_currentPage * _pageSize + index] : null;
         }
 
         private void TableBody_MouseClick(object sender, MouseEventArgs e)
@@ -1243,8 +1265,8 @@ namespace FlorenceDore.Connecteur.App.UI
             g.SetClip(e.ClipRectangle);
             int w = _tableBody.ClientSize.Width;
             int[] colWidths = GetColumnWidths(w);
-            int startIdx = _currentPage * PageSize;
-            int endIdx = Math.Min(startIdx + PageSize, _visibleRows.Count);
+            int startIdx = _currentPage * _pageSize;
+            int endIdx = Math.Min(startIdx + _pageSize, _visibleRows.Count);
             int y = 0;
 
             for (int rowIdx = startIdx; rowIdx < endIdx; rowIdx++)

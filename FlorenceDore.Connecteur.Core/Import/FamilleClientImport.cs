@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FlorenceDore.Connecteur.Excel;
 using FlorenceDore.Connecteur.Sage;
@@ -73,7 +74,17 @@ namespace FlorenceDore.Connecteur.Import
 
             // La famille devient aussi une valeur de la statistique client « Famille client » (liste de la fiche client).
             if (sage.IndexStatistiqueTiers(_statistiqueFamille) > 0)
-                sage.AssurerValeurStatistiqueTiers(_statistiqueFamille, code);
+            {
+                try
+                {
+                    sage.AssurerValeurStatistiqueTiers(_statistiqueFamille, code);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException("Famille enregistrée, mais ajout à la statistique client « " + _statistiqueFamille
+                        + " » refusé par Sage (" + ex.Message.Trim() + ").", ex);
+                }
+            }
             return !existe;
         }
 
@@ -84,7 +95,7 @@ namespace FlorenceDore.Connecteur.Import
         public string Avertissement(SageConnexion sage)
         {
             if (string.IsNullOrWhiteSpace(_statistiqueFamille))
-                return "Statistique « Famille client » non paramétrée (Paramètres > Règles d'import) : familles créées, mais non attribuables aux clients.";
+                return "Statistique « Famille client » non définie dans le connecteur (Config/IntitulesSage.cs) : familles créées, mais non attribuables aux clients.";
             if (sage.IndexStatistiqueTiers(_statistiqueFamille) > 0) return null;
             return "Statistique client « " + _statistiqueFamille + " » absente de Sage : familles créées, mais non attribuables aux clients. "
                 + "La créer dans Paramètres société > Tiers > Statistiques, puis relancer l'import.";

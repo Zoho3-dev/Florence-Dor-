@@ -33,6 +33,7 @@ namespace FlorenceDore.Connecteur.Import
         private readonly string _compteVenteDefaut;
         private readonly string _categorieComptaVente;
         private readonly Func<string, string> _codeTaxeSage;
+        private bool? _categorieExiste;
 
         /// <param name="categorieComptaVente">Catégorie comptable de vente écrite sur l'article ; vide = « Vente France ».</param>
         /// <param name="codeTaxeSage">Code taxe Sage d'un code Flowork (paramètre CorrespondanceCodesTaxe, ex. V20 → 4).</param>
@@ -59,6 +60,10 @@ namespace FlorenceDore.Connecteur.Import
 
             if (!sage.Gescom.FactoryFamille.ExistCode(FamilleType.FamilleTypeDetail, codeFamille))
                 throw new InvalidOperationException("Famille " + codeFamille + " inexistante dans Sage.");
+
+            // Contrôlés avant toute écriture (comme ClientImport) : une ligne rejetée ne laisse pas d'article créé.
+            string compte = ligne.Texte("AR_CompteComptableVente") ?? _compteVenteDefaut;
+            string codeTaxe = ControlerParamComptaVente(ligne, compte, sage);
 
             var fabrique = sage.Gescom.FactoryArticle;
             bool existe = fabrique.ExistReference(reference);
@@ -98,7 +103,7 @@ namespace FlorenceDore.Connecteur.Import
 
             try
             {
-                EcrireParamComptaVente(article, ligne, sage);
+                EcrireParamComptaVente(article, compte, codeTaxe, sage);
             }
             catch (Exception ex)
             {
@@ -108,12 +113,11 @@ namespace FlorenceDore.Connecteur.Import
         }
 
         /// <summary>
-        /// Compte de vente et code taxe sur la fiche comptable de l'article (catégorie de vente configurée).
-        /// Le taux (AR_TauxTaxe) n'est pas importé : il est porté par le code taxe dans Sage.
+        /// Compte de vente, code taxe et catégorie comptable de vente : contrôlés avant d'écrire l'article.
+        /// Retourne le code taxe Sage (null si AR_CodeTaxe est vide).
         /// </summary>
-        private void EcrireParamComptaVente(IBOArticle3 article, LigneExcel ligne, SageConnexion sage)
+        private string ControlerParamComptaVente(LigneExcel ligne, string compte, SageConnexion sage)
         {
-            string compte = ligne.Texte("AR_CompteComptableVente") ?? _compteVenteDefaut;
             string codeFlowork = ligne.Texte("AR_CodeTaxe");
             string codeTaxe = _codeTaxeSage(codeFlowork);
 
@@ -122,16 +126,24 @@ namespace FlorenceDore.Connecteur.Import
             if (codeTaxe != null && !sage.Compta.FactoryTaxe.ExistCode(codeTaxe))
                 throw new InvalidOperationException("Code taxe " + codeTaxe
                     + (codeTaxe != codeFlowork ? " (correspondance de " + codeFlowork + ")" : string.Empty)
-                    + " inexistant dans Sage : renseigner la correspondance dans Paramètres > Règles d'import (ex. " + codeFlowork + "=4).");
+                    + " inexistant dans Sage : renseigner la correspondance dans Paramètres > Règles d'import et d'export (ex. " + codeFlowork + "=4).");
+            if (!CategorieExiste(sage))
+                throw new InvalidOperationException("Catégorie comptable de vente « " + _categorieComptaVente
+                    + " » inexistante dans Sage (Paramètres société > Comptabilité > Catégories comptables) : "
+                    + "corriger « Catégorie comptable de vente » dans Paramètres > Règles d'import et d'export.");
+            return codeTaxe;
+        }
 
+        /// <summary>
+        /// Compte de vente et code taxe sur la fiche comptable de l'article (catégorie de vente configurée).
+        /// Le taux (AR_TauxTaxe) n'est pas importé : il est porté par le code taxe dans Sage.
+        /// </summary>
+        private void EcrireParamComptaVente(IBOArticle3 article, string compte, string codeTaxe, SageConnexion sage)
+        {
             IBOArticleParamCompta3 param = TrouverParamVente(article);
             bool nouveau = param == null;
             if (nouveau)
             {
-                if (!CategorieExiste(sage))
-                    throw new InvalidOperationException("Catégorie comptable de vente « " + _categorieComptaVente
-                        + " » inexistante dans Sage (Paramètres société > Comptabilité > Catégories comptables) : "
-                        + "corriger « Catégorie comptable de vente » dans Paramètres > Règles d'import.");
                 param = (IBOArticleParamCompta3)article.FactoryArticleParamCompta.Create();
                 param.CategorieCompta = sage.Gescom.FactoryCategorieComptaVente.ReadIntitule(_categorieComptaVente);
             }
@@ -163,12 +175,15 @@ namespace FlorenceDore.Connecteur.Import
             return null;
         }
 
+        /// <summary>Lue une fois par import (la liste des catégories ne change pas pendant le traitement).</summary>
         private bool CategorieExiste(SageConnexion sage)
         {
+            if (_categorieExiste.HasValue) return _categorieExiste.Value;
+            _categorieExiste = false;
             foreach (IBPCategorieComptaVente categorie in sage.Gescom.FactoryCategorieComptaVente.List)
                 if (string.Equals((categorie.Intitule ?? string.Empty).Trim(), _categorieComptaVente, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            return false;
+                    _categorieExiste = true;
+            return _categorieExiste.Value;
         }
     }
 }

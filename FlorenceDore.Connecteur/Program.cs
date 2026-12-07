@@ -37,6 +37,13 @@ namespace FlorenceDore.Connecteur
         private static int Executer(string[] args)
         {
             bool simulation = args.Any(a => string.Equals(a, "--simulation", StringComparison.OrdinalIgnoreCase));
+            bool exportForce = args.Any(a => string.Equals(a, "--export-factures", StringComparison.OrdinalIgnoreCase));
+            if (simulation && exportForce)
+            {
+                // L'export n'a pas de simulation : il déposerait un vrai fichier pour Flowork.
+                Console.Error.WriteLine("--simulation et --export-factures ne se combinent pas : l'export dépose toujours un vrai fichier pour Flowork.");
+                return 2;
+            }
 
             Parametres p;
             try
@@ -56,7 +63,6 @@ namespace FlorenceDore.Connecteur
                 return 2;
             }
 
-            bool exportForce = args.Any(a => string.Equals(a, "--export-factures", StringComparison.OrdinalIgnoreCase));
             if (exportForce)
             {
                 // Export manuel en ligne de commande : lancé même si l'automatisation est suspendue.

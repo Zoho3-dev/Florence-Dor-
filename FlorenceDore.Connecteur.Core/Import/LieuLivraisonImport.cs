@@ -53,9 +53,9 @@ namespace FlorenceDore.Connecteur.Import
             bool principal = ligne.Entier("LI_Principal") == 1;
 
             IBOClientLivraison3 lieu = Trouver(client, intitule);
-            // À la création du client, Sage crée déjà un lieu principal à partir de son adresse :
-            // on le met à jour au lieu d'en créer un second.
-            if (lieu == null && principal) lieu = LieuPrincipal(client);
+            // À la création du client, Sage crée déjà un lieu principal à partir de sa fiche :
+            // on le met à jour au lieu d'en créer un second (seulement celui-là, voir LieuCreeParSage).
+            if (lieu == null && principal) lieu = LieuCreeParSage(client);
             bool existe = lieu != null;
             if (!existe) lieu = (IBOClientLivraison3)client.FactoryClientLivraison.Create();
 
@@ -108,10 +108,20 @@ namespace FlorenceDore.Connecteur.Import
             return !existe;
         }
 
-        private static IBOClientLivraison3 LieuPrincipal(IBOClient3 client)
+        /// <summary>
+        /// Lieu principal créé par Sage avec le client, reconnu à son intitulé (celui du client) ; null sinon.
+        /// Un autre lieu principal (déjà importé, peut-être utilisé par des documents) n'est jamais renommé ni
+        /// réécrit : le lieu reçu est créé à côté, puis désigné principal.
+        /// </summary>
+        private static IBOClientLivraison3 LieuCreeParSage(IBOClient3 client)
         {
-            try { return client.LivraisonPrincipal; }
+            IBOClientLivraison3 lieu;
+            try { lieu = client.LivraisonPrincipal; }
             catch { return null; } // client sans lieu de livraison
+            return lieu != null && string.Equals((lieu.LI_Intitule ?? string.Empty).Trim(), (client.CT_Intitule ?? string.Empty).Trim(),
+                                                 StringComparison.OrdinalIgnoreCase)
+                ? lieu
+                : null;
         }
 
         private static IBOClientLivraison3 Trouver(IBOClient3 client, string intitule)

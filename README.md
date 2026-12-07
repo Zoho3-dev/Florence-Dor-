@@ -74,7 +74,8 @@ Déroulé :
 7. Historique (`DossierHistorique` : un résumé JSON + le détail des lignes par traitement, affiché dans l'interface)
    et journal texte (`DossierLogs`). Un historique impossible à enregistrer est signalé, sans mettre le traitement en erreur.
 
-Codes de sortie de la console : 0 = terminé ou rien à traiter, 1 = erreur bloquante ou inattendue, 2 = configuration invalide.
+Codes de sortie de la console : 0 = terminé ou rien à traiter, 1 = erreur bloquante ou inattendue, 2 = configuration invalide
+(ou `--simulation` combiné à `--export-factures`, refusé : l'export n'a pas de simulation).
 Dans l'interface, la fenêtre ne se ferme pas pendant un import ou un export.
 
 ## Clés de rapprochement

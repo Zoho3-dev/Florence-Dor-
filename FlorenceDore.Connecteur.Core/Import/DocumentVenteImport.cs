@@ -265,7 +265,7 @@ namespace FlorenceDore.Connecteur.Import
                 if (prix.HasValue) ligneDoc.DL_PrixUnitaire = prix.Value;
                 double? remise = ligne.Decimal("DL_Remise01REM_Valeur");
                 if (remise.HasValue && remise.Value > 0)
-                    EcrireRemise(ligneDoc, remise.Value, ligne.Entier("DL_Remise01REM_Type") ?? 0);
+                    EcrireRemise(ligneDoc, ligne.Numero, remise.Value, ligne.Entier("DL_Remise01REM_Type") ?? 0);
                 ControlerTaxe(ligneDoc, ligne, remarques);
             }
 
@@ -377,9 +377,12 @@ namespace FlorenceDore.Connecteur.Import
         /// </summary>
         private static void ControlerTaxe(IBODocumentVenteLigne3 ligneDoc, LigneExcel ligne, List<string> remarques)
         {
+            // Taxe illisible : comptée comme « aucune taxe » (comportement d'origine), mais dite telle dans les messages.
+            // Ce que les Objets Métiers renvoient pour une ligne sans taxe (null ou exception) reste à observer sur le serveur.
             IBOTaxe3 taxe;
+            string lectureImpossible = null;
             try { taxe = ligneDoc.Taxe[1]; }
-            catch { taxe = null; }
+            catch (Exception ex) { taxe = null; lectureImpossible = ex.Message.Trim(); }
             double? attendu = ligne.Decimal("DL_Taxe1");
             string article = ligne.Texte("AR_Ref");
 
@@ -393,14 +396,19 @@ namespace FlorenceDore.Connecteur.Import
             }
 
             double tauxSage = taxe == null ? 0 : taxe.TA_Taux;
+            string appliquee = taxe != null
+                ? string.Format(CultureInfo.InvariantCulture, "la taxe {0} à {1} %", taxe.TA_Code, tauxSage)
+                : lectureImpossible == null ? "aucune taxe (0 %)" : "une taxe illisible (" + lectureImpossible + ")";
             if (attendu.HasValue && Math.Abs(tauxSage - attendu.Value) > 0.0001)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                     "Ligne {0} : TVA à {1} % attendue (DL_Taxe1), mais Sage applique {2} à l'article {3} pour ce client. "
                     + "Vérifier la catégorie comptable du client et le paramétrage comptable de l'article (ou de sa famille) dans Sage.",
-                    ligne.Numero, attendu.Value, taxe == null ? "aucune taxe (0 %)" : "la taxe " + taxe.TA_Code + " à " + tauxSage + " %", article));
+                    ligne.Numero, attendu.Value, appliquee, article));
             if (taxe == null)
             {
-                string sansTaxe = "Article " + article + " sans TVA pour ce client (0 %, selon Sage)";
+                string sansTaxe = lectureImpossible == null
+                    ? "Article " + article + " sans TVA pour ce client (0 %, selon Sage)"
+                    : "Article " + article + " : TVA de Sage illisible (" + lectureImpossible + "), comptée à 0 %";
                 if (!remarques.Contains(sansTaxe)) remarques.Add(sansTaxe);
                 return;
             }
@@ -434,8 +442,8 @@ namespace FlorenceDore.Connecteur.Import
             if (document.DO_Cours != 0) document.DO_Cours = 0;
             if (document.Devise != null)
                 throw new InvalidOperationException("Devise « " + intitule + " » de la fiche client " + tiers
-                    + " impossible à retirer du BL (DO_Devise = 0 attendu, document en euros) : dans Sage, mettre Devise = « Aucune » sur la fiche client.");
-            remarques.Add("Devise « " + intitule + " » de la fiche client " + tiers + " ignorée : BL en euros (DO_Devise = 0). Fiche client à corriger dans Sage.");
+                    + " impossible à retirer du document (DO_Devise = 0 attendu, document en euros) : dans Sage, mettre Devise = « Aucune » sur la fiche client.");
+            remarques.Add("Devise « " + intitule + " » de la fiche client " + tiers + " ignorée : document en euros (DO_Devise = 0). Fiche client à corriger dans Sage.");
             return intitule;
         }
 
@@ -446,7 +454,7 @@ namespace FlorenceDore.Connecteur.Import
         /// Relecture : si Sage ne garde pas le type ou la valeur demandés, le document est rejeté plutôt que créé avec un
         /// montant faux.
         /// </summary>
-        private static void EcrireRemise(IBODocumentVenteLigne3 ligneDoc, double valeur, int type)
+        private static void EcrireRemise(IBODocumentVenteLigne3 ligneDoc, int numeroLigne, double valeur, int type)
         {
             RemiseType attendu = type == 1 ? RemiseType.RemiseTypePourcent
                 : type == 2 ? RemiseType.RemiseTypeUnite
@@ -463,9 +471,9 @@ namespace FlorenceDore.Connecteur.Import
             IRemiseElem2 relue = ligneDoc.Remise.Remise[1];
             if (relue == null || relue.REM_Type != attendu || Math.Abs(relue.REM_Valeur - valeur) > 0.000001)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                    "Remise de la ligne {0} non appliquée comme demandé (valeur {1}, type {2}) : Sage a gardé {3}.",
-                    ligneDoc.Article != null ? ligneDoc.Article.AR_Ref : "?", valeur, type,
-                    relue == null ? "aucune remise" : relue.REM_Valeur + " de type " + (int)relue.REM_Type));
+                    "Ligne {0} : remise non appliquée comme demandé (valeur {1}, type {2}) : Sage a gardé {3}.",
+                    numeroLigne, valeur, type,
+                    relue == null ? "aucune remise" : string.Format(CultureInfo.InvariantCulture, "{0} de type {1}", relue.REM_Valeur, (int)relue.REM_Type)));
         }
 
         /// <summary>Écrit une propriété par son nom (IDispatch) ; false si les Objets Métiers installés ne l'exposent pas.</summary>

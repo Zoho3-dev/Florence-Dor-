@@ -231,9 +231,7 @@ namespace FlorenceDore.Connecteur.App
             _setGcm.Text = _parametres.SageFichierGcm ?? "";
             _setUtilisateur = MakeExportTextBox();
             _setUtilisateur.Text = _parametres.SageUtilisateur ?? "";
-            _setMotDePasse = MakeExportTextBox();
-            _setMotDePasse.UseSystemPasswordChar = true;
-            _setMotDePasse.Text = SafeExecution.Ignore(() => _parametres.SageMotDePasse, fallback: "", context: "LireMotDePasse");
+            _setMotDePasse = CreerChampMotDePasse(!string.IsNullOrEmpty(_parametres.SageMotDePasseChiffre));
             _motDePasseModifie = false;
             _setMotDePasse.TextChanged += (s, e) => _motDePasseModifie = true;
 
@@ -324,9 +322,7 @@ namespace FlorenceDore.Connecteur.App
             _setGcm.TextChanged += (s, e) => MajValeursSqlDuGcm();
             _setSqlUtilisateur = MakeExportTextBox();
             _setSqlUtilisateur.Text = _parametres.SqlUtilisateur ?? "";
-            _setSqlMotDePasse = MakeExportTextBox();
-            _setSqlMotDePasse.UseSystemPasswordChar = true;
-            _setSqlMotDePasse.Text = SafeExecution.Ignore(() => _parametres.SqlMotDePasse, fallback: "", context: "LireMotDePasseSql");
+            _setSqlMotDePasse = CreerChampMotDePasse(!string.IsNullOrEmpty(_parametres.SqlMotDePasseChiffre));
             _sqlMotDePasseModifie = false;
             _setSqlMotDePasse.TextChanged += (s, e) => _sqlMotDePasseModifie = true;
 
@@ -658,6 +654,18 @@ namespace FlorenceDore.Connecteur.App
             card.Controls.Add(grid);
             card.SizeChanged += (s, e) => grid.Width = Math.Max(card.Width - 48, 200);
             return card;
+        }
+
+        /// <summary>
+        /// Saisie de mot de passe jamais préremplie : le mot de passe enregistré n'est pas déchiffré dans l'interface.
+        /// Laissée vide, elle garde le mot de passe enregistré ; une saisie le remplace (une saisie effacée le vide).
+        /// </summary>
+        private TextBox CreerChampMotDePasse(bool enregistre)
+        {
+            TextBox champ = MakeExportTextBox();
+            champ.UseSystemPasswordChar = true;
+            if (enregistre) champ.PlaceholderText = "•••••••• (enregistré, inchangé si vide)";
+            return champ;
         }
 
         /// <summary>Champ libellé (+ aide) au-dessus d'une saisie à bordure dessinée, avec bouton « Parcourir… » facultatif.</summary>
