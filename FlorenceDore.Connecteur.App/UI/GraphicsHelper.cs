@@ -3,8 +3,9 @@
  *
  * Rôle : centraliser la création de formes arrondies et de boîtes d'icônes réutilisables.
  * Responsabilité : produire des GraphicsPath et des panneaux d'icône avec rendu anti-aliasé.
- * Utilité : éviter la duplication du code de dessin dans les cartes, lignes d'historique et badges.
- * Interactions : consommé par HistoryRowBuilder, ImportCardFactory et les composants Card/NavItem.
+ * Utilité : un seul code de dessin pour les coins arrondis et les icônes de toute l'interface.
+ * Interactions : Card, FlatButton, NavItem, DateField, HistoryRowBuilder, HistoryTable, ImportCardFactory,
+ *   RunDrawer et les vues de MainForm.
  */
 using System;
 using System.Drawing;

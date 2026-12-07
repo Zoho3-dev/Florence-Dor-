@@ -9,6 +9,12 @@ using Objets100cLib;
 
 namespace FlorenceDore.Connecteur.Import
 {
+    /// <summary>Document déjà présent dans Sage (anti-doublon) : signalé « déjà importé », pas en erreur.</summary>
+    public sealed class DocumentDejaImporteException : InvalidOperationException
+    {
+        public DocumentDejaImporteException(string message) : base(message) { }
+    }
+
     /// <summary>
     /// Palier 2 — documents de vente Flowork (onglets F_DOCENTETE et F_DOC_LIGNES VENTES).
     /// Réunion du 01/12/2026 : DO_Type obligatoire, 3 = bon de livraison (cas normal : l'utilisatrice le transforme en
@@ -17,12 +23,6 @@ namespace FlorenceDore.Connecteur.Import
     /// lignes à 0 % comprises. Un document = une entête + toutes ses lignes, créé d'un bloc (processus IPMDocument
     /// transactionnel) ou rejeté en entier.
     /// </summary>
-    /// <summary>Document déjà présent dans Sage (anti-doublon) : signalé « déjà importé », pas en erreur.</summary>
-    public sealed class DocumentDejaImporteException : InvalidOperationException
-    {
-        public DocumentDejaImporteException(string message) : base(message) { }
-    }
-
     public static class DocumentVenteImport
     {
         public const string Libelle = "Documents de vente";
@@ -89,7 +89,7 @@ namespace FlorenceDore.Connecteur.Import
             ChampSpec.Entier("DL_TypeTaxe1", false, 0, 1, 2, 3, 4, 5, 6)
         };
 
-        /// <summary>Contrôles propres aux entêtes, en plus du format (dates de période, préfixe).</summary>
+        /// <summary>Contrôles propres aux entêtes, en plus du format : dates de début et de fin de période.</summary>
         public static List<string> ControlerEntete(LigneExcel entete)
         {
             var erreurs = new List<string>();
@@ -197,6 +197,23 @@ namespace FlorenceDore.Connecteur.Import
             // 3. Création d'un bloc par le processus de création de document (transactionnel).
             IPMDocument process = gescom.CreateProcess_Document(typeSage);
             var document = (IBODocumentVente3)process.Document;
+            // Statut du fichier (0 saisi, 1 confirmé, 2 à facturer / à comptabiliser) ; vide → 2, comme avant.
+            int statut = entete.Entier("DO_Statut") ?? 2;
+            RemplirEntete(document, entete, piece, client, payeur, lieu, contact, periodicite, statut);
+            string deviseRetiree = AppliquerDevise(document, entete, tiers, remarques);
+            EcrireInfosLibresEtPeriode(document, entete, infosLibres, remarques);
+            AjouterLignes(process, lignes, articles, remarques);
+            VerifierAcceptation(process, tiers, deviseRetiree);
+            process.Process();
+
+            // 4. Relecture pour le fichier retour (totaux, heure).
+            return RelireDocument(gescom, typeSage, piece, facture, statut, remarques);
+        }
+
+        /// <summary>Entête du document : client (valeurs par défaut), numéro, date, référence, coordonnées, payeur, lieu, contact, livraison, périodicité, statut.</summary>
+        private static void RemplirEntete(IBODocumentVente3 document, LigneExcel entete, string piece, IBOClient3 client, IBOClient3 payeur,
+            IBOClientLivraison3 lieu, string contact, IBPPeriodicite periodicite, int statut)
+        {
             document.SetDefaultClient(client);
             document.DO_Piece = piece;
             document.DO_Date = entete.Date("DO_Date").Value;
@@ -213,11 +230,12 @@ namespace FlorenceDore.Connecteur.Import
             DateTime? livraison = entete.Date("DO_DateLivrRealisee");
             if (livraison.HasValue) document.DO_DateLivrRealisee = livraison.Value;
             if (periodicite != null) document.Periodicite = periodicite;
-            // Statut du fichier (0 saisi, 1 confirmé, 2 à facturer / à comptabiliser) ; vide → 2, comme avant.
-            int statut = entete.Entier("DO_Statut") ?? 2;
             document.DO_Statut = (DocumentStatutType)statut;
-            string deviseRetiree = AppliquerDevise(document, entete, tiers, remarques);
+        }
 
+        /// <summary>Informations libres de document (DO_InformationLibre01 à 04) puis dates de période, écrites si renseignées.</summary>
+        private static void EcrireInfosLibresEtPeriode(IBODocumentVente3 document, LigneExcel entete, string[] infosLibres, List<string> remarques)
+        {
             // Quatre informations libres de document (DO_InformationLibre01 à 04), noms Sage pris dans les paramètres.
             for (int i = 0; i < 4 && i < infosLibres.Length; i++)
             {
@@ -244,7 +262,11 @@ namespace FlorenceDore.Connecteur.Import
                               & (!fin.HasValue || EcrireParNom(document, "DO_FinPeriod", fin.Value));
                 if (!ecrits) remarques.Add("Dates de période non écrites (non exposées par les Objets Métiers installés)");
             }
+        }
 
+        /// <summary>Ajoute les lignes au processus dans l'ordre du fichier (article, quantité, désignation, prix, remise) et contrôle leur TVA.</summary>
+        private static void AjouterLignes(IPMDocument process, IList<LigneExcel> lignes, List<IBOArticle3> articles, List<string> remarques)
+        {
             for (int i = 0; i < lignes.Count; i++)
             {
                 LigneExcel ligne = lignes[i];
@@ -258,7 +280,11 @@ namespace FlorenceDore.Connecteur.Import
                     EcrireRemise(ligneDoc, ligne.Numero, remise.Value, ligne.Entier("DL_Remise01REM_Type") ?? 0);
                 ControlerTaxe(ligneDoc, ligne, remarques);
             }
+        }
 
+        /// <summary>Vérifie que Sage accepte le document (CanProcess), sinon lève une exception qui reprend ses erreurs.</summary>
+        private static void VerifierAcceptation(IPMDocument process, string tiers, string deviseRetiree)
+        {
             if (!process.CanProcess)
             {
                 var erreurs = new List<string>();
@@ -270,9 +296,11 @@ namespace FlorenceDore.Connecteur.Import
                         + "Devise = « Aucune » sur la fiche client, puis relancer l'import.";
                 throw new InvalidOperationException(message);
             }
-            process.Process();
+        }
 
-            // 4. Relecture pour le fichier retour (totaux, heure).
+        /// <summary>Résultat pour le fichier retour : description et remarques, puis totaux et heure relus dans Sage.</summary>
+        private static BonCree RelireDocument(BSCIALApplication100c gescom, DocumentType typeSage, string piece, bool facture, int statut, List<string> remarques)
+        {
             var cree = new BonCree();
             cree.Description = (facture ? "Facture créée" : "BL créé") + " au statut « " + LibelleStatut(facture, statut) + " »";
             cree.Remarques.AddRange(remarques);

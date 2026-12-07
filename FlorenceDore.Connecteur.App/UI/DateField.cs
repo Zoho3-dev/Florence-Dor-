@@ -183,6 +183,16 @@ namespace FlorenceDore.Connecteur.App.UI
             private const int HautJours = 24;
             private const int HautPied = 36;
 
+            // Polices partagées par tous les calendriers (statiques, jamais libérées) : le calendrier est redessiné à
+            // chaque mouvement de souris.
+            private static readonly Font PoliceJour = new Font("Segoe UI", 9F);
+            private static readonly Font PoliceTitre = UiFonts.SemiBold(10.5F);
+            private static readonly Font PoliceJoursSemaine = new Font("Segoe UI", 8F, FontStyle.Bold);
+            private static readonly Font PoliceJourMarque = UiFonts.SemiBold(9F);
+            private static readonly Font PoliceLien = new Font("Segoe UI", 9F, FontStyle.Bold);
+            private static readonly Font PoliceLienSurvol = new Font("Segoe UI", 9F, FontStyle.Bold | FontStyle.Underline);
+            private static readonly Font PoliceFleche = new Font("Segoe MDL2 Assets", 8.5F);
+
             private readonly DateField _champ;
             private DateTime _mois;
             private Point _souris = new Point(-1, -1);
@@ -195,7 +205,7 @@ namespace FlorenceDore.Connecteur.App.UI
                          ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
                 Size = new Size(Marge * 2 + Cellule * 7, Marge + HautEntete + 8 + HautJours + Cellule * 6 + HautPied);
                 BackColor = champ.FieldBack;
-                Font = new Font("Segoe UI", 9F);
+                Font = PoliceJour;
                 Cursor = Cursors.Hand;
             }
 
@@ -264,62 +274,56 @@ namespace FlorenceDore.Connecteur.App.UI
                 // En-tête : mois et année, flèches
                 string titre = Fr.DateTimeFormat.GetMonthName(_mois.Month) + " " + _mois.Year;
                 titre = char.ToUpper(titre[0], Fr) + titre.Substring(1);
-                using (Font fTitre = UiFonts.SemiBold(10.5F))
-                    TextRenderer.DrawText(g, titre, fTitre, new Rectangle(Marge + 4, Marge, 160, HautEntete), _champ.TextColor,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, titre, PoliceTitre, new Rectangle(Marge + 4, Marge, 160, HautEntete), _champ.TextColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 DessinerFleche(g, BoutonPrecedent, "");
                 DessinerFleche(g, BoutonSuivant, "");
 
                 // Jours de la semaine
                 string[] jours = { "L", "M", "M", "J", "V", "S", "D" };
-                using (Font fJours = new Font("Segoe UI", 8F, FontStyle.Bold))
-                    for (int c = 0; c < 7; c++)
-                        TextRenderer.DrawText(g, jours[c], fJours,
-                            new Rectangle(Marge + c * Cellule, Marge + HautEntete + 8, Cellule, HautJours), _champ.MutedColor,
-                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                for (int c = 0; c < 7; c++)
+                    TextRenderer.DrawText(g, jours[c], PoliceJoursSemaine,
+                        new Rectangle(Marge + c * Cellule, Marge + HautEntete + 8, Cellule, HautJours), _champ.MutedColor,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
                 // Grille des jours
                 DateTime premier = PremierJour;
                 DateTime aujourdhui = DateTime.Today;
-                using (Font fGras = UiFonts.SemiBold(9F))
-                {
-                    for (int l = 0; l < 6; l++)
-                        for (int c = 0; c < 7; c++)
+                for (int l = 0; l < 6; l++)
+                    for (int c = 0; c < 7; c++)
+                    {
+                        DateTime jour = premier.AddDays(l * 7 + c);
+                        Rectangle cell = Case(l, c);
+                        Rectangle pastille = new Rectangle(cell.X + 3, cell.Y + 3, cell.Width - 7, cell.Height - 7);
+                        bool selection = jour == _champ.Value;
+                        bool horsMois = jour.Month != _mois.Month;
+                        Color couleur = horsMois ? Color.FromArgb(110, _champ.MutedColor) : _champ.TextColor;
+
+                        if (selection)
                         {
-                            DateTime jour = premier.AddDays(l * 7 + c);
-                            Rectangle cell = Case(l, c);
-                            Rectangle pastille = new Rectangle(cell.X + 3, cell.Y + 3, cell.Width - 7, cell.Height - 7);
-                            bool selection = jour == _champ.Value;
-                            bool horsMois = jour.Month != _mois.Month;
-                            Color couleur = horsMois ? Color.FromArgb(110, _champ.MutedColor) : _champ.TextColor;
-
-                            if (selection)
-                            {
-                                using (SolidBrush b = new SolidBrush(_champ.AccentColor)) g.FillEllipse(b, pastille);
-                                couleur = Color.White;
-                            }
-                            else if (cell.Contains(_souris))
-                            {
-                                using (SolidBrush b = new SolidBrush(_champ.AccentSoft)) g.FillEllipse(b, pastille);
-                            }
-                            if (jour == aujourdhui && !selection)
-                            {
-                                using (Pen p = new Pen(_champ.AccentColor, 1.2f)) g.DrawEllipse(p, pastille);
-                                couleur = _champ.AccentColor;
-                            }
-
-                            TextRenderer.DrawText(g, jour.Day.ToString(Fr), selection || jour == aujourdhui ? fGras : Font, cell, couleur,
-                                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                            using (SolidBrush b = new SolidBrush(_champ.AccentColor)) g.FillEllipse(b, pastille);
+                            couleur = Color.White;
                         }
-                }
+                        else if (cell.Contains(_souris))
+                        {
+                            using (SolidBrush b = new SolidBrush(_champ.AccentSoft)) g.FillEllipse(b, pastille);
+                        }
+                        if (jour == aujourdhui && !selection)
+                        {
+                            using (Pen p = new Pen(_champ.AccentColor, 1.2f)) g.DrawEllipse(p, pastille);
+                            couleur = _champ.AccentColor;
+                        }
+
+                        TextRenderer.DrawText(g, jour.Day.ToString(Fr), selection || jour == aujourdhui ? PoliceJourMarque : Font, cell,
+                            couleur, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    }
 
                 // Pied : séparateur et lien « Aujourd'hui »
                 int ySep = Height - HautPied;
                 using (Pen sep = new Pen(_champ.BorderColor)) g.DrawLine(sep, Marge, ySep, Width - Marge, ySep);
                 bool survolLien = LienAujourdhui.Contains(_souris);
-                using (Font fLien = new Font("Segoe UI", 9F, survolLien ? FontStyle.Bold | FontStyle.Underline : FontStyle.Bold))
-                    TextRenderer.DrawText(g, "Aujourd'hui", fLien, LienAujourdhui, _champ.AccentColor,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, "Aujourd'hui", survolLien ? PoliceLienSurvol : PoliceLien, LienAujourdhui, _champ.AccentColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
 
             private void DessinerFleche(Graphics g, Rectangle r, string glyphe)
@@ -328,9 +332,8 @@ namespace FlorenceDore.Connecteur.App.UI
                     using (GraphicsPath path = GraphicsHelper.CreateRoundedPath(new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1), 6))
                     using (SolidBrush b = new SolidBrush(_champ.AccentSoft))
                         g.FillPath(b, path);
-                using (Font f = new Font("Segoe MDL2 Assets", 8.5F))
-                    TextRenderer.DrawText(g, glyphe, f, r, _champ.TextColor,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, glyphe, PoliceFleche, r, _champ.TextColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
         }
     }

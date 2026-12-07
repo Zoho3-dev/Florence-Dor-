@@ -4,7 +4,7 @@
  * Rôle : définir les teintes sémantiques (primaire, succès, erreur, texte, fond) pour chaque thème.
  * Responsabilité : exposer deux jeux de couleurs cohérents (clair et sombre) sous forme de struct immuable.
  * Utilité : garantir l'homogénéité visuelle de tous les composants WinForms personnalisés.
- * Interactions : consommée par les vues principales, HistoryRowBuilder, ImportCardFactory et NavItem.
+ * Interactions : lue par MainForm.Theme (ApplyPalette), qui reporte les couleurs dans la fenêtre et les composants.
  */
 using System.Drawing;
 
@@ -84,6 +84,51 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Fond des badges d'erreur.</summary>
         public Color RedBg { get; init; }
 
+        /// <summary>Fond des en-têtes de tableau et du bouton « Vider l'historique ».</summary>
+        public Color HeaderBg { get; init; }
+
+        /// <summary>Survol d'une ligne d'historique.</summary>
+        public Color RowHover { get; init; }
+
+        /// <summary>Fond doux d'accent (jour sélectionné du calendrier).</summary>
+        public Color AccentSoft { get; init; }
+
+        /// <summary>Bordure de la carte mise en avant (import complet).</summary>
+        public Color AccentBorder { get; init; }
+
+        /// <summary>Glyphe de l'icône de la carte d'export des factures.</summary>
+        public Color AccentIcon { get; init; }
+
+        /// <summary>Fond de la carte de thème sélectionnée (Paramètres).</summary>
+        public Color SelectionBg { get; init; }
+
+        /// <summary>Fond du badge « MAJ ».</summary>
+        public Color IndigoBg { get; init; }
+
+        /// <summary>Texte du badge « Déjà importé » (avertissement).</summary>
+        public Color Orange { get; init; }
+
+        /// <summary>Fond du badge « Déjà importé ».</summary>
+        public Color OrangeBg { get; init; }
+
+        /// <summary>Ambre des colonnes inconnues, dans le détail d'un onglet rejeté.</summary>
+        public Color Warning { get; init; }
+
+        /// <summary>Texte des pastilles de colonnes inconnues.</summary>
+        public Color WarningText { get; init; }
+
+        /// <summary>Fond d'une ligne en erreur dans le détail.</summary>
+        public Color ErrorRowBg { get; init; }
+
+        /// <summary>Survol d'une ligne en erreur dans le détail.</summary>
+        public Color ErrorRowHover { get; init; }
+
+        /// <summary>Voile posé sur la fenêtre derrière le détail (20 % d'opacité).</summary>
+        public Color Overlay { get; init; }
+
+        /// <summary>Palette du thème demandé.</summary>
+        public static AppPalette For(bool dark) => dark ? Dark : Light;
+
         /// <summary>Palette complète pour le thème sombre.</summary>
         public static AppPalette Dark => new()
         {
@@ -109,7 +154,21 @@ namespace FlorenceDore.Connecteur.App.UI
             Green = Color.FromArgb(74, 200, 130),
             GreenBg = Color.FromArgb(30, 52, 42),
             Red = Color.FromArgb(240, 104, 104),
-            RedBg = Color.FromArgb(58, 36, 40)
+            RedBg = Color.FromArgb(58, 36, 40),
+            HeaderBg = Color.FromArgb(44, 51, 70),
+            RowHover = Color.FromArgb(44, 51, 70),
+            AccentSoft = Color.FromArgb(48, 42, 90),
+            AccentBorder = Color.FromArgb(88, 82, 150),
+            AccentIcon = Color.FromArgb(180, 170, 255),
+            SelectionBg = Color.FromArgb(44, 51, 70),
+            IndigoBg = Color.FromArgb(42, 42, 72),
+            Orange = Color.FromArgb(240, 170, 80),
+            OrangeBg = Color.FromArgb(58, 46, 28),
+            Warning = Color.FromArgb(232, 148, 46),
+            WarningText = Color.FromArgb(250, 180, 80),
+            ErrorRowBg = Color.FromArgb(52, 34, 38),
+            ErrorRowHover = Color.FromArgb(62, 42, 46),
+            Overlay = Color.FromArgb(51, 0, 0, 0)
         };
 
         /// <summary>Palette complète pour le thème clair.</summary>
@@ -137,7 +196,21 @@ namespace FlorenceDore.Connecteur.App.UI
             Green = Color.FromArgb(61, 184, 122),
             GreenBg = Color.FromArgb(232, 248, 240),
             Red = Color.FromArgb(224, 82, 82),
-            RedBg = Color.FromArgb(252, 236, 236)
+            RedBg = Color.FromArgb(252, 236, 236),
+            HeaderBg = Color.FromArgb(248, 249, 251),
+            RowHover = Color.FromArgb(244, 245, 248),
+            AccentSoft = Color.FromArgb(238, 240, 252),
+            AccentBorder = Color.FromArgb(215, 213, 249),
+            AccentIcon = Color.FromArgb(90, 70, 180),
+            SelectionBg = Color.FromArgb(253, 245, 236),
+            IndigoBg = Color.FromArgb(238, 240, 252),
+            Orange = Color.FromArgb(214, 130, 32),
+            OrangeBg = Color.FromArgb(255, 244, 229),
+            Warning = Color.FromArgb(232, 148, 46),
+            WarningText = Color.FromArgb(180, 110, 20),
+            ErrorRowBg = Color.FromArgb(255, 245, 245),
+            ErrorRowHover = Color.FromArgb(252, 232, 232),
+            Overlay = Color.FromArgb(51, 56, 66, 86)
         };
     }
 }

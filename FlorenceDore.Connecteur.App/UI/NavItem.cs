@@ -3,7 +3,7 @@
  *
  * Rôle : afficher un glyphe et un libellé dans la barre latérale avec états actif et survol.
  * Responsabilité : dessiner l'élément avec fond arrondi, typographie adaptée et couleurs thémables.
- * Utilité : navigation entre les sections Import et Historique de l'application.
+ * Utilité : navigation entre les vues Imports, Exports et Paramètres.
  * Interactions : consommé par la fenêtre principale ; hérite de Panel WinForms.
  */
 using System.Drawing;

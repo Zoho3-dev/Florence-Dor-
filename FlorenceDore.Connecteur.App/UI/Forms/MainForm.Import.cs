@@ -65,51 +65,17 @@ namespace FlorenceDore.Connecteur.App
             ImportKind kind = carte.Kind ?? ImportKind.Complet;
             string importName = ImportKindResolver.Libelle(kind);
 
-            List<string> manquants = _parametres.Verifier();
-            if (manquants.Count > 0)
-            {
-                MessageBox.Show(this,
-                    "Paramètres à compléter avant de lancer un import :\n\n- " + string.Join("\n- ", manquants),
-                    "Paramètres incomplets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                Navigate(AppView.Settings);
+            if (!CheckImportSettings())
                 return;
-            }
 
-            string filePath;
-            using (OpenFileDialog ofd = new OpenFileDialog
-            {
-                Title = $"Import — {importName}",
-                Filter = ExcelFilter,
-                InitialDirectory = Directory.Exists(_parametres.DossierEntree) ? _parametres.DossierEntree : "",
-                FileName = File.Exists(_parametres.CheminFichierEntree) ? _parametres.NomFichier : ""
-            })
-            {
-                if (ofd.ShowDialog(this) != DialogResult.OK)
-                    return;
-                filePath = ofd.FileName;
-            }
+            string filePath = AskImportFile(importName);
+            if (filePath == null)
+                return;
 
             FlatButton button = carte.Button;
+            ShowImportInProgress(button, importName);
 
-            _isImporting = true;
-            SetImportButtonsEnabled(false);
-            button.Text = "Import en cours…";
-
-            footerDotColor = Primary;
-            footerDot.Invalidate();
-
-            statusLabel.Text = $"Import en cours : {importName}...";
-            progressPanel.Visible = true;
-            progressPanel.Width = 0;
-
-            // Onglets traités : un seul pour une carte d'onglet, tous (null) pour l'import complet.
-            string onglet = ImportKindResolver.Onglet(kind);
-            var options = new OptionsTraitement
-            {
-                Simulation = false,
-                Automatique = false,
-                Onglets = onglet == null ? null : new List<string> { onglet }
-            };
+            OptionsTraitement options = CreateImportOptions(kind);
             List<string> ordre = TraitementClasseur.OrdreOnglets(_parametres)
                 .Where(n => options.Onglets == null || options.Onglets.Contains(n))
                 .ToList();
@@ -132,52 +98,118 @@ namespace FlorenceDore.Connecteur.App
             }
             finally
             {
-                _isImporting = false;
-                SetImportButtonsEnabled(true);
-                button.Text = entree != null ? "Relancer l'import" : "Lancer l'import";
-                progressPanel.Visible = false;
-
-                footerDotColor = Green;
-                footerDot.Invalidate();
-
-                if (entree != null)
-                {
-                    ReloadHistoryFromDisk();
-                    RefreshHistory();
-
-                    ImportRecord saved = ImportHistoryStore.ToRecord(entree);
-                    OpenRunDrawer(saved);
-
-                    int reussies = saved.Creations + saved.Maj;
-                    bool structureInvalide = (entree.Onglets ?? new List<ResultatOnglet>())
-                        .Any(o => o.Statut == StatutOnglet.Rejete);
-                    if (entree.Statut == StatutTraitement.Erreur)
-                    {
-                        statusLabel.Text = "Import interrompu — erreur bloquante";
-                    }
-                    else if (structureInvalide && reussies == 0)
-                    {
-                        statusLabel.Text = "Import bloqué — colonnes Excel invalides";
-                    }
-                    else if (saved.IsOk)
-                    {
-                        statusLabel.Text = $"Import terminé — {reussies} élément(s) importé(s) avec succès";
-                    }
-                    else
-                    {
-                        statusLabel.Text = $"Import terminé — {reussies} réussi(s), {saved.Erreurs} en erreur";
-                    }
-                }
-                else
-                {
-                    statusLabel.Text = "Import interrompu";
-                }
+                FinishImport(button, entree);
             }
 
             // Après la remise en état de l'interface, pour que le message ne s'affiche pas sur un écran figé.
             if (erreurFatale != null)
                 MessageBox.Show(this, "Import impossible :\n" + erreurFatale, "Import",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        /// <summary>Vérifie les paramètres ; s'il en manque, les liste, ouvre la vue Paramètres et retourne false.</summary>
+        private bool CheckImportSettings()
+        {
+            List<string> manquants = _parametres.Verifier();
+            if (manquants.Count > 0)
+            {
+                MessageBox.Show(this,
+                    "Paramètres à compléter avant de lancer un import :\n\n- " + string.Join("\n- ", manquants),
+                    "Paramètres incomplets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Navigate(AppView.Settings);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Demande le fichier Excel à importer (dialogue ouvert sur le dossier d'entrée) ; null si annulé.</summary>
+        private string AskImportFile(string importName)
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog
+            {
+                Title = $"Import — {importName}",
+                Filter = ExcelFilter,
+                InitialDirectory = Directory.Exists(_parametres.DossierEntree) ? _parametres.DossierEntree : "",
+                FileName = File.Exists(_parametres.CheminFichierEntree) ? _parametres.NomFichier : ""
+            })
+            {
+                if (ofd.ShowDialog(this) != DialogResult.OK)
+                    return null;
+                return ofd.FileName;
+            }
+        }
+
+        /// <summary>Passe l'interface en mode « import en cours » : boutons désactivés, statut et barre de progression.</summary>
+        private void ShowImportInProgress(FlatButton button, string importName)
+        {
+            _isImporting = true;
+            SetImportButtonsEnabled(false);
+            button.Text = "Import en cours…";
+
+            footerDotColor = Primary;
+            footerDot.Invalidate();
+
+            statusLabel.Text = $"Import en cours : {importName}...";
+            progressPanel.Visible = true;
+            progressPanel.Width = 0;
+        }
+
+        /// <summary>Options du moteur pour une carte d'import.</summary>
+        private static OptionsTraitement CreateImportOptions(ImportKind kind)
+        {
+            // Onglets traités : un seul pour une carte d'onglet, tous (null) pour l'import complet.
+            string onglet = ImportKindResolver.Onglet(kind);
+            return new OptionsTraitement
+            {
+                Simulation = false,
+                Automatique = false,
+                Onglets = onglet == null ? null : new List<string> { onglet }
+            };
+        }
+
+        /// <summary>Fin d'import, appelée depuis le finally : interface remise en état, puis historique, détail et statut.</summary>
+        private void FinishImport(FlatButton button, EntreeHistorique entree)
+        {
+            _isImporting = false;
+            SetImportButtonsEnabled(true);
+            button.Text = entree != null ? "Relancer l'import" : "Lancer l'import";
+            progressPanel.Visible = false;
+
+            footerDotColor = Green;
+            footerDot.Invalidate();
+
+            if (entree != null)
+            {
+                ReloadHistoryFromDisk();
+                RefreshHistory();
+
+                ImportRecord saved = ImportHistoryStore.ToRecord(entree);
+                OpenRunDrawer(saved);
+
+                int reussies = saved.Creations + saved.Maj;
+                bool structureInvalide = (entree.Onglets ?? new List<ResultatOnglet>())
+                    .Any(o => o.Statut == StatutOnglet.Rejete);
+                if (entree.Statut == StatutTraitement.Erreur)
+                {
+                    statusLabel.Text = "Import interrompu — erreur bloquante";
+                }
+                else if (structureInvalide && reussies == 0)
+                {
+                    statusLabel.Text = "Import bloqué — colonnes Excel invalides";
+                }
+                else if (saved.IsOk)
+                {
+                    statusLabel.Text = $"Import terminé — {reussies} élément(s) importé(s) avec succès";
+                }
+                else
+                {
+                    statusLabel.Text = $"Import terminé — {reussies} réussi(s), {saved.Erreurs} en erreur";
+                }
+            }
+            else
+            {
+                statusLabel.Text = "Import interrompu";
+            }
         }
 
         /// <summary>Avancement du moteur : largeur de la barre du pied de page et texte de statut.</summary>

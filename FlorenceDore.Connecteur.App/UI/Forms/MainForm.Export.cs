@@ -258,7 +258,7 @@ namespace FlorenceDore.Connecteur.App
       FieldBack = BgWhite,
       BorderColor = BorderLight,
       AccentColor = Primary,
-      AccentSoft = _dark ? Color.FromArgb(48, 42, 90) : Accent,
+      AccentSoft = AccentSoft,
       TextColor = TextDark,
       MutedColor = TextMuted,
       Size = new Size(148, 36),
@@ -391,7 +391,7 @@ namespace FlorenceDore.Connecteur.App
         BackColor = Color.Transparent
       };
       Color iconBg = Accent;
-      Color iconFg = _dark ? Color.FromArgb(180, 170, 255) : Color.FromArgb(90, 70, 180);
+      Color iconFg = AccentIcon;
       icon.Paint += (_, e) =>
       {
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -572,7 +572,7 @@ namespace FlorenceDore.Connecteur.App
     private static ImportRecord ToRetourRecord(EntreeHistorique entree)
     {
       ImportRecord rec = ImportHistoryStore.ToRecord(entree);
-      rec.Import = entree.Flux == "Export" ? (entree.Libelle ?? "Export") : ImportKindResolver.LibelleExportRetour;
+      rec.Import = entree.Flux == FluxTraitement.Export ? (entree.Libelle ?? "Export") : ImportKindResolver.LibelleExportRetour;
       rec.Fichier = NomRetour(entree) + (entree.Mode == ModeTraitement.Auto ? "  ·  automatique" : "");
       return rec;
     }

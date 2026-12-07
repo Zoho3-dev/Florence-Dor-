@@ -87,41 +87,13 @@ namespace FlorenceDore.Connecteur.Import
             string payeur = ligne.Texte("CT_NumPayeur");
             bool payeurExterne = payeur != null && payeur != numero;
 
-            bool existe = compta.FactoryClient.ExistNumero(numero);
-            if (!existe && compta.FactoryTiers.ExistNumero(numero))
-                throw new InvalidOperationException("Le numéro " + numero + " est déjà utilisé par un tiers qui n'est pas un client.");
-            if (!compta.FactoryCompteG.ExistNumero(collectif))
-                throw new InvalidOperationException("Compte collectif " + collectif + " inexistant dans Sage.");
-            if (pays != null && !sage.PaysExiste(pays))
-                throw new InvalidOperationException("Pays « " + pays + " » absent de la table des pays Sage.");
-            if (payeurExterne && !compta.FactoryClient.ExistNumero(payeur))
-                throw new DependanceAbsenteException("Compte payeur " + payeur + " inexistant dans Sage.");
+            bool existe = ControlerReferences(sage, numero, collectif, pays, payeur, payeurExterne);
 
             // Famille client (colonne facultative) : absente du fichier = fiche inchangée ; vide = statistique effacée.
             bool avecFamille = ligne.AColonne("FA_CodeFamille");
             string famille = ligne.Texte("FA_CodeFamille");
             short indexStatistique = 0;
-            if (avecFamille)
-            {
-                indexStatistique = sage.IndexStatistiqueTiers(_statistiqueFamille);
-                if (famille != null)
-                {
-                    if (indexStatistique == 0)
-                        throw new InvalidOperationException("Statistique client « " + _statistiqueFamille + " » absente de Sage "
-                            + "(Paramètres société > Tiers > Statistiques) : famille " + famille + " non attribuable.");
-                    if (!sage.Gescom.FactoryFamille.ExistCode(FamilleType.FamilleTypeDetail, famille))
-                        throw new InvalidOperationException("Famille client " + famille + " inexistante dans Sage.");
-                    try
-                    {
-                        sage.AssurerValeurStatistiqueTiers(_statistiqueFamille, famille);
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException("Statistique client « " + _statistiqueFamille + " » : ajout de la valeur "
-                            + famille + " à sa liste refusé par Sage (" + ex.Message.Trim() + ").", ex);
-                    }
-                }
-            }
+            if (avecFamille) indexStatistique = PreparerFamille(sage, famille);
 
             // Catégorie France / CEE / Export (colonne facultative, obligatoire si présente) : contrôlée avant toute écriture.
             IBPCategorieComptaVente categorie = null;
@@ -131,39 +103,12 @@ namespace FlorenceDore.Connecteur.Import
             IBOClient3 client = existe ? compta.FactoryClient.ReadNumero(numero) : (IBOClient3)compta.FactoryClient.Create();
             try
             {
-                if (!existe) client.CT_Num = numero;
-                client.CT_Intitule = ligne.Texte("CT_Intitule");
-                client.CompteGPrinc = compta.FactoryCompteG.ReadNumero(collectif);
-                client.CT_Classement = ligne.TexteOuVide("CT_Classement");
-                client.CT_Contact = ligne.TexteOuVide("CT_Contact");
-                client.CT_Identifiant = ligne.TexteOuVide("CT_Identifiant");
-                client.CT_Siret = ligne.TexteOuVide("CT_Siret");
-
-                client.Adresse.Adresse = ligne.TexteOuVide("CT_Adresse");
-                client.Adresse.Complement = ligne.TexteOuVide("CT_Complement");
-                client.Adresse.CodePostal = ligne.TexteOuVide("CT_CodePostal");
-                client.Adresse.Ville = ligne.TexteOuVide("CT_Ville");
-                client.Adresse.CodeRegion = ligne.TexteOuVide("CT_CodeRegion");
-                client.Adresse.Pays = ligne.TexteOuVide("CT_Pays");
-
-                client.Telecom.Telephone = ligne.TexteOuVide("CT_Telephone");
-                client.Telecom.EMail = ligne.TexteOuVide("CT_EMail");
+                RemplirFiche(client, ligne, compta, existe, numero, collectif);
 
                 // Payeur vide ou égal au client : Sage garde le client comme payeur.
                 if (payeurExterne) client.TiersPayeur = compta.FactoryClient.ReadNumero(payeur);
 
-                if (indexStatistique > 0)
-                {
-                    try
-                    {
-                        client.CT_Stat[indexStatistique] = famille ?? string.Empty;
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException("Statistique client « " + _statistiqueFamille + " » (n° " + indexStatistique
-                            + " dans Sage) : famille " + famille + " refusée (" + ex.Message.Trim() + ").", ex);
-                    }
-                }
+                EcrireStatistiqueFamille(client, indexStatistique, famille);
 
                 if (existe)
                 {
@@ -190,6 +135,85 @@ namespace FlorenceDore.Connecteur.Import
                 throw;
             }
             return !existe;
+        }
+
+        /// <summary>Contrôles d'existence avant toute écriture (numéro, compte collectif, pays, payeur) ; true si le client existe déjà.</summary>
+        private static bool ControlerReferences(SageConnexion sage, string numero, string collectif, string pays, string payeur, bool payeurExterne)
+        {
+            var compta = sage.Compta;
+            bool existe = compta.FactoryClient.ExistNumero(numero);
+            if (!existe && compta.FactoryTiers.ExistNumero(numero))
+                throw new InvalidOperationException("Le numéro " + numero + " est déjà utilisé par un tiers qui n'est pas un client.");
+            if (!compta.FactoryCompteG.ExistNumero(collectif))
+                throw new InvalidOperationException("Compte collectif " + collectif + " inexistant dans Sage.");
+            if (pays != null && !sage.PaysExiste(pays))
+                throw new InvalidOperationException("Pays « " + pays + " » absent de la table des pays Sage.");
+            if (payeurExterne && !compta.FactoryClient.ExistNumero(payeur))
+                throw new DependanceAbsenteException("Compte payeur " + payeur + " inexistant dans Sage.");
+            return existe;
+        }
+
+        /// <summary>Index de la statistique « Famille client » ; famille renseignée : contrôlée et ajoutée à la liste de la statistique.</summary>
+        private short PreparerFamille(SageConnexion sage, string famille)
+        {
+            short indexStatistique = sage.IndexStatistiqueTiers(_statistiqueFamille);
+            if (famille != null)
+            {
+                if (indexStatistique == 0)
+                    throw new InvalidOperationException("Statistique client « " + _statistiqueFamille + " » absente de Sage "
+                        + "(Paramètres société > Tiers > Statistiques) : famille " + famille + " non attribuable.");
+                if (!sage.Gescom.FactoryFamille.ExistCode(FamilleType.FamilleTypeDetail, famille))
+                    throw new InvalidOperationException("Famille client " + famille + " inexistante dans Sage.");
+                try
+                {
+                    sage.AssurerValeurStatistiqueTiers(_statistiqueFamille, famille);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException("Statistique client « " + _statistiqueFamille + " » : ajout de la valeur "
+                        + famille + " à sa liste refusé par Sage (" + ex.Message.Trim() + ").", ex);
+                }
+            }
+            return indexStatistique;
+        }
+
+        /// <summary>Recopie la ligne sur la fiche : numéro (création), intitulé, compte collectif, identification, adresse, téléphone et e-mail.</summary>
+        private static void RemplirFiche(IBOClient3 client, LigneExcel ligne, BSCPTAApplication100c compta, bool existe, string numero, string collectif)
+        {
+            if (!existe) client.CT_Num = numero;
+            client.CT_Intitule = ligne.Texte("CT_Intitule");
+            client.CompteGPrinc = compta.FactoryCompteG.ReadNumero(collectif);
+            client.CT_Classement = ligne.TexteOuVide("CT_Classement");
+            client.CT_Contact = ligne.TexteOuVide("CT_Contact");
+            client.CT_Identifiant = ligne.TexteOuVide("CT_Identifiant");
+            client.CT_Siret = ligne.TexteOuVide("CT_Siret");
+
+            client.Adresse.Adresse = ligne.TexteOuVide("CT_Adresse");
+            client.Adresse.Complement = ligne.TexteOuVide("CT_Complement");
+            client.Adresse.CodePostal = ligne.TexteOuVide("CT_CodePostal");
+            client.Adresse.Ville = ligne.TexteOuVide("CT_Ville");
+            client.Adresse.CodeRegion = ligne.TexteOuVide("CT_CodeRegion");
+            client.Adresse.Pays = ligne.TexteOuVide("CT_Pays");
+
+            client.Telecom.Telephone = ligne.TexteOuVide("CT_Telephone");
+            client.Telecom.EMail = ligne.TexteOuVide("CT_EMail");
+        }
+
+        /// <summary>Famille dans la statistique « Famille client » de la fiche (vide = effacée) ; rien si l'index est 0.</summary>
+        private void EcrireStatistiqueFamille(IBOClient3 client, short indexStatistique, string famille)
+        {
+            if (indexStatistique > 0)
+            {
+                try
+                {
+                    client.CT_Stat[indexStatistique] = famille ?? string.Empty;
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException("Statistique client « " + _statistiqueFamille + " » (n° " + indexStatistique
+                        + " dans Sage) : famille " + famille + " refusée (" + ex.Message.Trim() + ").", ex);
+                }
+            }
         }
 
         /// <summary>Catégorie comptable de vente de rang 1, 2 ou 3 dans Sage (France, CEE, Export).</summary>

@@ -1,8 +1,8 @@
 /*
- * ImportRecord.cs — Fiche résumée d'un import terminé, persistée sur disque.
+ * ImportRecord.cs — Résumé d'un traitement (import ou export) pour la liste d'historique.
  *
- * Rôle : mémoriser les métadonnées et compteurs d'une exécution d'import.
- * Responsabilité : identifier de façon unique chaque import et exposer son statut global.
+ * Rôle : porter les métadonnées et les compteurs d'une exécution, lus dans l'historique du moteur.
+ * Responsabilité : identifier l'exécution (identifiant de l'historique) et exposer son statut global.
  * Utilité : alimente la liste d'historique et les cartes de dernier lancement.
  * Interactions : construite par ImportHistoryStore depuis l'historique JSON du moteur ; consommée par HistoryRowBuilder et l'UI.
  */
@@ -15,8 +15,8 @@ namespace FlorenceDore.Connecteur.App.Models
     /// </summary>
     public class ImportRecord
     {
-        /// <summary>Identifiant unique de l'import (GUID).</summary>
-        public string Id { get; set; } = Guid.NewGuid().ToString();
+        /// <summary>Identifiant de l'entrée d'historique du moteur (8 caractères hexadécimaux).</summary>
+        public string Id { get; set; } = "";
 
         /// <summary>Date et heure de fin d'exécution.</summary>
         public DateTime Date { get; set; }

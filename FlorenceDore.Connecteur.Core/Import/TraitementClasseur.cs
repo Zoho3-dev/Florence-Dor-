@@ -88,7 +88,7 @@ namespace FlorenceDore.Connecteur.Import
             {
                 Id = Guid.NewGuid().ToString("N").Substring(0, 8),
                 Debut = debut,
-                Flux = "Import",
+                Flux = FluxTraitement.Import,
                 Mode = options.Simulation ? ModeTraitement.Simulation : options.Automatique ? ModeTraitement.Auto : ModeTraitement.Manuel,
                 Libelle = options.Onglets == null ? "Import du fichier" : string.Join(", ", libelles),
                 Fichier = Path.GetFileName(fichier),
@@ -200,17 +200,13 @@ namespace FlorenceDore.Connecteur.Import
             if (!classeur.TryGetWorksheet(import.NomOnglet, out onglet))
             {
                 resultat.Statut = StatutOnglet.Absent;
-                resultat.Message = "Onglet absent du fichier reçu.";
+                resultat.Message = StatutOnglet.MessageAbsent;
                 _journal.Ecrire("[" + import.NomOnglet + "] onglet absent : ignoré.");
                 Signaler(progression, import, 0, 0, resultat);
                 return resultat;
             }
 
-            // Colonnes facultatives de fin (ajoutées après le dictionnaire) : ignorées si le fichier ne les a pas.
-            int nbEntetes = LireEntetes(onglet).Count;
-            List<ChampSpec> champs = import.Champs.ToList();
-            while (champs.Count > 0 && champs[champs.Count - 1].Facultative && nbEntetes < champs.Count)
-                champs.RemoveAt(champs.Count - 1);
+            List<ChampSpec> champs = ChampsPresents(onglet, import);
             // Contrôle avant l'ajout des colonnes STATUT et REMARQUE, qui écrivent dans la ligne d'en-tête.
             string erreurEntetes = ControlerEntetes(onglet, champs, resultat);
             List<string> attendus = resultat.ColonnesAttendues;
@@ -231,56 +227,18 @@ namespace FlorenceDore.Connecteur.Import
             var aRetenter = new List<KeyValuePair<IXLRow, LigneExcel>>();
             int numero = 0;
 
+            // Première passe : chaque ligne est contrôlée puis importée (ou validée en simulation).
             foreach (IXLRow ligneXl in lignes)
             {
                 numero++;
                 if (numero == 1 || numero % 5 == 0) Signaler(progression, import, numero, lignes.Count, null);
-
-                LigneExcel ligne = LigneExcel.Lire(ligneXl, champs);
-                if (ligne.EstVide()) continue;
-
-                List<string> erreurs = ControleLigne.Verifier(ligne, champs);
-                if (erreurs.Count > 0)
-                {
-                    Rejeter(resultat, import, ligneXl, ligne, colonneStatut, string.Join(" ; ", erreurs));
-                }
-                else if (simulation)
-                {
-                    FichierRetour.Ecrire(ligneXl, colonneStatut, FichierRetour.Ok, "Simulation : ligne valide");
-                    resultat.Ok++;
-                    resultat.Lignes.Add(new LigneTraitee { Ligne = ligne.Numero, Statut = StatutLigne.Valide, Valeurs = ligne.Valeurs(), Remarque = "Simulation : ligne valide" });
-                }
-                else
-                {
-                    try
-                    {
-                        bool cree = import.Importer(ligne, sage);
-                        Valider(resultat, ligneXl, ligne, cree, colonneStatut, colonneDateMaj, dateTraitement, RemarqueImport(import));
-                    }
-                    catch (DependanceAbsenteException)
-                    {
-                        aRetenter.Add(new KeyValuePair<IXLRow, LigneExcel>(ligneXl, ligne));
-                    }
-                    catch (Exception ex)
-                    {
-                        Rejeter(resultat, import, ligneXl, ligne, colonneStatut, ex.Message);
-                    }
-                }
+                TraiterLigne(resultat, import, ligneXl, champs, sage, colonneStatut, colonneDateMaj, dateTraitement, aRetenter);
             }
 
-            // Seconde passe : la dépendance (ex. compte payeur) a pu être créée plus bas dans l'onglet.
+            // Seconde passe : la dépendance (ex. compte payeur) a pu être créée plus bas dans l'onglet ;
+            // une dépendance toujours absente est cette fois rejetée.
             foreach (var element in aRetenter)
-            {
-                try
-                {
-                    bool cree = import.Importer(element.Value, sage);
-                    Valider(resultat, element.Key, element.Value, cree, colonneStatut, colonneDateMaj, dateTraitement, RemarqueImport(import));
-                }
-                catch (Exception ex)
-                {
-                    Rejeter(resultat, import, element.Key, element.Value, colonneStatut, ex.Message);
-                }
-            }
+                ImporterLigne(resultat, import, element.Key, element.Value, sage, colonneStatut, colonneDateMaj, dateTraitement, null);
 
             resultat.Statut = resultat.Rejets > 0 ? StatutOnglet.AvecRejets : StatutOnglet.Succes;
             resultat.Lignes = resultat.Lignes.OrderBy(l => l.Ligne).ToList(); // la seconde passe ajoute en fin de liste
@@ -290,6 +248,61 @@ namespace FlorenceDore.Connecteur.Import
                 import.NomOnglet, resultat.Ok, resultat.Creations, resultat.MisesAJour, resultat.Rejets));
             Signaler(progression, import, lignes.Count, lignes.Count, resultat);
             return resultat;
+        }
+
+        /// <summary>Champs du dictionnaire, sans les colonnes facultatives de fin (ajoutées après le dictionnaire) absentes du fichier.</summary>
+        private static List<ChampSpec> ChampsPresents(IXLWorksheet onglet, IImportOnglet import)
+        {
+            int nbEntetes = LireEntetes(onglet).Count;
+            List<ChampSpec> champs = import.Champs.ToList();
+            while (champs.Count > 0 && champs[champs.Count - 1].Facultative && nbEntetes < champs.Count)
+                champs.RemoveAt(champs.Count - 1);
+            return champs;
+        }
+
+        /// <summary>Première passe d'une ligne : lecture, contrôle, puis rejet, validation (simulation) ou import dans Sage.</summary>
+        private static void TraiterLigne(ResultatOnglet resultat, IImportOnglet import, IXLRow ligneXl, List<ChampSpec> champs, SageConnexion sage,
+                                         int colonneStatut, int colonneDateMaj, DateTime dateTraitement,
+                                         List<KeyValuePair<IXLRow, LigneExcel>> aRetenter)
+        {
+            LigneExcel ligne = LigneExcel.Lire(ligneXl, champs);
+            if (ligne.EstVide()) return;
+
+            List<string> erreurs = ControleLigne.Verifier(ligne, champs);
+            if (erreurs.Count > 0)
+            {
+                Rejeter(resultat, import, ligneXl, ligne, colonneStatut, string.Join(" ; ", erreurs));
+            }
+            else if (sage == null) // simulation : rien n'est écrit dans Sage
+            {
+                FichierRetour.Ecrire(ligneXl, colonneStatut, FichierRetour.Ok, "Simulation : ligne valide");
+                resultat.Ok++;
+                resultat.Lignes.Add(new LigneTraitee { Ligne = ligne.Numero, Statut = StatutLigne.Valide, Valeurs = ligne.Valeurs(), Remarque = "Simulation : ligne valide" });
+            }
+            else
+            {
+                ImporterLigne(resultat, import, ligneXl, ligne, sage, colonneStatut, colonneDateMaj, dateTraitement, aRetenter);
+            }
+        }
+
+        /// <summary>Importe une ligne dans Sage : OK, ou rejet ; une dépendance absente est mise de côté dans <paramref name="aRetenter"/> (null en seconde passe : rejet).</summary>
+        private static void ImporterLigne(ResultatOnglet resultat, IImportOnglet import, IXLRow ligneXl, LigneExcel ligne, SageConnexion sage,
+                                          int colonneStatut, int colonneDateMaj, DateTime dateTraitement,
+                                          List<KeyValuePair<IXLRow, LigneExcel>> aRetenter)
+        {
+            try
+            {
+                bool cree = import.Importer(ligne, sage);
+                Valider(resultat, ligneXl, ligne, cree, colonneStatut, colonneDateMaj, dateTraitement, RemarqueImport(import));
+            }
+            catch (DependanceAbsenteException) when (aRetenter != null)
+            {
+                aRetenter.Add(new KeyValuePair<IXLRow, LigneExcel>(ligneXl, ligne));
+            }
+            catch (Exception ex)
+            {
+                Rejeter(resultat, import, ligneXl, ligne, colonneStatut, ex.Message);
+            }
         }
 
         /// <summary>

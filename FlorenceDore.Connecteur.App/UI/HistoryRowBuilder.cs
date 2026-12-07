@@ -14,12 +14,9 @@ using FlorenceDore.Connecteur.App.Models;
 
 namespace FlorenceDore.Connecteur.App.UI
 {
-    /// <summary>Couleurs et indicateurs de thème pour une ligne d'historique.</summary>
+    /// <summary>Couleurs du thème actif pour l'en-tête et les lignes d'historique.</summary>
     internal readonly struct HistoryRowTheme
     {
-        /// <summary>Indique si le thème sombre est actif.</summary>
-        public bool Dark { get; init; }
-
         /// <summary>Arrière-plan des surfaces.</summary>
         public Color BgWhite { get; init; }
 
@@ -46,6 +43,12 @@ namespace FlorenceDore.Connecteur.App.UI
 
         /// <summary>Fond des badges d'erreur.</summary>
         public Color RedBg { get; init; }
+
+        /// <summary>Fond de l'en-tête des colonnes.</summary>
+        public Color HeaderBg { get; init; }
+
+        /// <summary>Survol d'une ligne.</summary>
+        public Color RowHover { get; init; }
     }
 
     /// <summary>Callbacks d'action associés à une ligne d'historique.</summary>
@@ -94,16 +97,16 @@ namespace FlorenceDore.Connecteur.App.UI
             {
                 Dock = DockStyle.Top,
                 Height = 38,
-                BackColor = theme.Dark ? theme.Secondary : Color.FromArgb(248, 249, 251)
+                BackColor = theme.HeaderBg
             };
             Color border = theme.BorderLight;
             string[] labels = (string[])HistoryTableLayout.Headers.Clone();
             if (!string.IsNullOrWhiteSpace(primaryHeader))
                 labels[0] = primaryHeader;
             if (!string.IsNullOrWhiteSpace(actionHeader))
-                labels[7] = actionHeader;
+                labels[HistoryTableLayout.ColonneAction] = actionHeader;
             if (trailingHeader != null)
-                labels[9] = trailingHeader;
+                labels[HistoryTableLayout.ColonneFin] = trailingHeader;
 
             header.Paint += (s, e) =>
             {
@@ -142,19 +145,8 @@ namespace FlorenceDore.Connecteur.App.UI
             bool ok = rec.IsOk;
             bool openOnRow = actions.OpenDetailOnRowClick;
             Color rowBg = theme.BgWhite;
-            Color hoverBg = theme.Dark ? Color.FromArgb(44, 51, 70) : Color.FromArgb(244, 245, 248);
-            Panel row = new Panel
-            {
-                Height = 60,
-                BackColor = rowBg,
-                Cursor = openOnRow ? Cursors.Hand : Cursors.Default
-            };
-            Color border = theme.BorderLight;
-            row.Paint += (s, e) =>
-            {
-                using Pen pen = new Pen(border, 1);
-                e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
-            };
+            Color hoverBg = theme.RowHover;
+            Panel row = CreateRowPanel(rowBg, theme.BorderLight, openOnRow);
 
             void WireHover(Control control)
             {
@@ -182,43 +174,81 @@ namespace FlorenceDore.Connecteur.App.UI
                 WireHover(icon);
             row.Controls.Add(icon);
 
-            Label name = new Label
-            {
-                Text = rec.Import,
-                Font = NameFont,
-                ForeColor = theme.TextDark,
-                AutoEllipsis = true,
-                BackColor = Color.Transparent
-            };
-            Label file = new Label
-            {
-                Text = rec.Fichier,
-                Font = FileFont,
-                ForeColor = theme.TextMuted,
-                AutoEllipsis = true,
-                BackColor = Color.Transparent
-            };
-            Label dateRel = new Label
-            {
-                Text = RelativeTimeFormat.Format(rec.Date),
-                Font = DateFont,
-                ForeColor = theme.TextDark,
-                AutoEllipsis = true,
-                BackColor = Color.Transparent
-            };
-            Label dateAbs = new Label
-            {
-                Text = rec.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
-                Font = DateAbsFont,
-                ForeColor = theme.TextMuted,
-                AutoEllipsis = true,
-                BackColor = Color.Transparent
-            };
+            Label name = CreateCellLabel(rec.Import, NameFont, theme.TextDark);
+            Label file = CreateCellLabel(rec.Fichier, FileFont, theme.TextMuted);
+            Label dateRel = CreateCellLabel(RelativeTimeFormat.Format(rec.Date), DateFont, theme.TextDark);
+            Label dateAbs = CreateCellLabel(rec.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), DateAbsFont, theme.TextMuted);
             Label lignes = CreateMetric(rec.Lignes.ToString(), theme.TextDark);
             Label creations = CreateMetric("+" + rec.Creations, theme.Green);
             Label maj = CreateMetric("~" + rec.Maj, theme.TextMuted);
             Label erreurs = CreateMetric(rec.Erreurs.ToString(), rec.Erreurs > 0 ? theme.Red : theme.TextMuted);
 
+            Panel badge = CreateStatusBadge(ok, theme);
+            if (openOnRow)
+                WireClick(badge);
+            else
+                WireHover(badge);
+            row.Controls.Add(badge);
+
+            Panel exportBtn = CreateActionButton(actions.ActionGlyph, theme, () => actions.Export(rec));
+            row.Controls.Add(exportBtn);
+
+            Panel deleteBtn = CreateActionButton("\uE74D", theme, () => actions.Delete(rec), theme.Red, Color.White);
+            row.Controls.Add(deleteBtn);
+
+            // Image : bouton qui a son propre clic (détail), seul le survol est branché ; chevron : clic de ligne.
+            Control trailing = CreateTrailing(rec, theme, actions);
+            if (actions.TrailingImage != null)
+                WireHover(trailing);
+            else
+                WireClick(trailing);
+            row.Controls.Add(trailing);
+
+            foreach (Control control in new Control[] { name, file, dateRel, dateAbs, lignes, creations, maj, erreurs })
+            {
+                if (openOnRow)
+                    WireClick(control);
+                else
+                    WireHover(control);
+                row.Controls.Add(control);
+            }
+
+            row.Resize += (s, e) => LayoutRow(row, icon, name, file, dateRel, dateAbs, lignes, creations, maj, erreurs, badge, exportBtn, deleteBtn, trailing);
+            row.HandleCreated += (s, e) => LayoutRow(row, icon, name, file, dateRel, dateAbs, lignes, creations, maj, erreurs, badge, exportBtn, deleteBtn, trailing);
+            return row;
+        }
+
+        /// <summary>Panneau de la ligne avec sa bordure basse ; curseur main si un clic sur la ligne ouvre le détail.</summary>
+        private static Panel CreateRowPanel(Color rowBg, Color border, bool openOnRow)
+        {
+            Panel row = new Panel
+            {
+                Height = 60,
+                BackColor = rowBg,
+                Cursor = openOnRow ? Cursors.Hand : Cursors.Default
+            };
+            row.Paint += (s, e) =>
+            {
+                using Pen pen = new Pen(border, 1);
+                e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
+            };
+            return row;
+        }
+
+        /// <summary>Libellé de texte d'une cellule (nom, fichier, dates), tronqué par des points de suspension.</summary>
+        private static Label CreateCellLabel(string text, Font font, Color color) =>
+            new Label
+            {
+                Text = text,
+                Font = font,
+                ForeColor = color,
+                AutoEllipsis = true,
+                BackColor = Color.Transparent
+            };
+
+        /// <summary>Badge de statut arrondi : « Réussi » sur fond vert ou « En erreur » sur fond rouge.</summary>
+        private static Panel CreateStatusBadge(bool ok, HistoryRowTheme theme)
+        {
             Panel badge = new Panel { Size = new Size(78, 24), BackColor = Color.Transparent };
             badge.Paint += (s, e) =>
             {
@@ -234,50 +264,22 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.DrawString(ok ? "\uE73E" : "\uE7BA", glyphFont, textBrush, 8, 4);
                 e.Graphics.DrawString(ok ? "Réussi" : "En erreur", labelFont, textBrush, 24, 5);
             };
-            if (openOnRow)
-                WireClick(badge);
-            else
-                WireHover(badge);
-            row.Controls.Add(badge);
+            return badge;
+        }
 
-            Panel exportBtn = CreateActionButton(actions.ActionGlyph, theme, () => actions.Export(rec));
-            row.Controls.Add(exportBtn);
-
-            Panel deleteBtn = CreateActionButton("\uE74D", theme, () => actions.Delete(rec), theme.Red, Color.White);
-            row.Controls.Add(deleteBtn);
-
-            Control trailing;
+        /// <summary>Dernière colonne : bouton image qui ouvre le détail (ex. Excel) si fourni, sinon chevron.</summary>
+        private static Control CreateTrailing(ImportRecord rec, HistoryRowTheme theme, HistoryRowActions actions)
+        {
             if (actions.TrailingImage != null)
+                return CreateImageActionButton(actions.TrailingImage, theme, () => actions.OpenDetail(rec));
+            return new Label
             {
-                trailing = CreateImageActionButton(actions.TrailingImage, theme, () => actions.OpenDetail(rec));
-                WireHover(trailing);
-            }
-            else
-            {
-                trailing = new Label
-                {
-                    Text = "\uE76C",
-                    Font = TrailingFont,
-                    ForeColor = theme.TextMuted,
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    BackColor = Color.Transparent
-                };
-                WireClick(trailing);
-            }
-            row.Controls.Add(trailing);
-
-            foreach (Control control in new Control[] { name, file, dateRel, dateAbs, lignes, creations, maj, erreurs })
-            {
-                if (openOnRow)
-                    WireClick(control);
-                else
-                    WireHover(control);
-                row.Controls.Add(control);
-            }
-
-            row.Resize += (s, e) => LayoutRow(row, icon, name, file, dateRel, dateAbs, lignes, creations, maj, erreurs, badge, exportBtn, deleteBtn, trailing);
-            row.HandleCreated += (s, e) => LayoutRow(row, icon, name, file, dateRel, dateAbs, lignes, creations, maj, erreurs, badge, exportBtn, deleteBtn, trailing);
-            return row;
+                Text = "\uE76C",
+                Font = TrailingFont,
+                ForeColor = theme.TextMuted,
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = Color.Transparent
+            };
         }
 
         private static Label CreateMetric(string text, Color color) =>

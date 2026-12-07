@@ -42,15 +42,15 @@ namespace FlorenceDore.Connecteur.App.Services
         }
 
         /// <summary>Exécutions d'import, les plus récentes d'abord.</summary>
-        public static List<ImportRecord> LoadAll() => Load("Import");
+        public static List<ImportRecord> LoadAll() => Load(FluxTraitement.Import);
 
         /// <summary>Traitements d'export, les plus récents d'abord.</summary>
-        public static List<ImportRecord> LoadExports() => Load("Export");
+        public static List<ImportRecord> LoadExports() => Load(FluxTraitement.Export);
 
         private static List<ImportRecord> Load(string flux)
         {
             return LoadEntries()
-                .Where(e => string.Equals(e.Flux ?? "Import", flux, StringComparison.OrdinalIgnoreCase))
+                .Where(e => string.Equals(e.Flux ?? FluxTraitement.Import, flux, StringComparison.OrdinalIgnoreCase))
                 .Select(ToRecord)
                 .ToList();
         }
@@ -84,7 +84,7 @@ namespace FlorenceDore.Connecteur.App.Services
             List<ResultatOnglet> onglets = entree.Onglets ?? new List<ResultatOnglet>();
             int rejetsOnglets = onglets.Count(o => o.Statut == StatutOnglet.Rejete);
             ImportKind kind = ImportKindResolver.FromOnglets(onglets.Select(o => o.Onglet).ToList());
-            string libelle = entree.Flux == "Export" ? (entree.Libelle ?? "Export") : ImportKindResolver.Libelle(kind);
+            string libelle = entree.Flux == FluxTraitement.Export ? (entree.Libelle ?? "Export") : ImportKindResolver.Libelle(kind);
             string fichier = entree.Fichier ?? "";
             if (entree.Mode == ModeTraitement.Auto) fichier += "  ·  automatique";
             else if (entree.Mode == ModeTraitement.Simulation) fichier += "  ·  simulation";
@@ -123,70 +123,81 @@ namespace FlorenceDore.Connecteur.App.Services
                 string libelleOnglet = kindOnglet == ImportKind.Complet ? onglet.Libelle : ImportKindResolver.Libelle(kindOnglet);
 
                 foreach (LigneTraitee ligne in onglet.Lignes ?? new List<LigneTraitee>())
-                {
-                    var row = new ImportRowResult
-                    {
-                        LineNumber = ligne.Ligne,
-                        Status = ToStatus(ligne.Statut),
-                        // La raison est aussi affichée pour un document déjà importé (« non modifié »).
-                        Error = ligne.Statut == StatutLigne.Rejet || ligne.Statut == StatutLigne.DejaImporte ? (ligne.Remarque ?? "") : ""
-                    };
-                    Dictionary<string, string> valeurs = ligne.Valeurs ?? new Dictionary<string, string>();
-                    if (complet)
-                    {
-                        row.Cells[ImportRowColumns.KeyOnglet] = libelleOnglet;
-                        row.Cells[ImportRowColumns.KeyCle] = Cle(kindOnglet, valeurs);
-                        row.Cells[ImportRowColumns.KeyLibelle] = LibelleLigne(valeurs);
-                        // N° et type de pièce gardés (non affichés) pour ouvrir le document dans Sage au double-clic.
-                        if (kindOnglet == ImportKind.DocumentsVente)
-                            foreach (string cle in new[] { "DO_Piece", "DO_Type" })
-                                if (valeurs.TryGetValue(cle, out string valeur)) row.Cells[cle] = valeur ?? "";
-                    }
-                    else
-                    {
-                        foreach (KeyValuePair<string, string> v in valeurs)
-                            row.Cells[v.Key] = v.Value ?? "";
-                        if (kindOnglet == ImportKind.DocumentsVente)
-                        {
-                            // Entêtes et lignes dans un même tableau : client sous la même colonne.
-                            bool ligneArticle = string.Equals(onglet.Onglet, Onglets.LignesVente, StringComparison.OrdinalIgnoreCase);
-                            row.Cells[ImportRowColumns.KeyPartie] = ligneArticle ? "Ligne" : "Entête";
-                            if (ligneArticle && valeurs.TryGetValue("CT_Num", out string client))
-                                row.Cells["DO_Tiers"] = client ?? "";
-                        }
-                    }
-                    snapshot.Rows.Add(row);
-                }
+                    snapshot.Rows.Add(ToRowResult(ligne, onglet, kindOnglet, libelleOnglet, complet));
 
-                if (onglet.Statut == StatutOnglet.Rejete)
-                {
-                    snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = libelleOnglet, Message = onglet.Message });
-                    if ((onglet.ColonnesManquantes?.Count ?? 0) > 0 || (onglet.ColonnesInconnues?.Count ?? 0) > 0)
-                    {
-                        string prefixe = complet ? libelleOnglet + " : " : "";
-                        snapshot.MissingColumns ??= new List<string>();
-                        snapshot.UnknownColumns ??= new List<string>();
-                        snapshot.DetectedColumns ??= new List<string>();
-                        snapshot.MissingColumns.AddRange((onglet.ColonnesManquantes ?? new List<string>()).Select(c => prefixe + c));
-                        snapshot.UnknownColumns.AddRange((onglet.ColonnesInconnues ?? new List<string>()).Select(c => prefixe + c));
-                        snapshot.DetectedColumns.AddRange((onglet.ColonnesDetectees ?? new List<string>()).Select(c => prefixe + c));
-                    }
-                }
-                else if (onglet.Statut == StatutOnglet.Absent)
-                {
-                    snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = libelleOnglet, Message = onglet.Message ?? "Onglet absent du fichier reçu." });
-                }
-                else if (!string.IsNullOrWhiteSpace(onglet.Message))
-                {
-                    // Avertissement sans rejet (ex. LI_No / CT_No non renvoyés faute de lecture SQL).
-                    snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = libelleOnglet, Message = onglet.Message });
-                }
+                AddOngletErrors(snapshot, onglet, libelleOnglet, complet);
             }
 
             if (entree.Statut == StatutTraitement.Erreur && !string.IsNullOrWhiteSpace(entree.Message))
                 snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = "Traitement", Message = entree.Message });
 
             return snapshot;
+        }
+
+        /// <summary>Convertit une ligne traitée du moteur en ligne du détail (statut, raison et cellules).</summary>
+        private static ImportRowResult ToRowResult(LigneTraitee ligne, ResultatOnglet onglet, ImportKind kindOnglet,
+            string libelleOnglet, bool complet)
+        {
+            var row = new ImportRowResult
+            {
+                LineNumber = ligne.Ligne,
+                Status = ToStatus(ligne.Statut),
+                // La raison est aussi affichée pour un document déjà importé (« non modifié »).
+                Error = ligne.Statut == StatutLigne.Rejet || ligne.Statut == StatutLigne.DejaImporte ? (ligne.Remarque ?? "") : ""
+            };
+            Dictionary<string, string> valeurs = ligne.Valeurs ?? new Dictionary<string, string>();
+            if (complet)
+            {
+                row.Cells[ImportRowColumns.KeyOnglet] = libelleOnglet;
+                row.Cells[ImportRowColumns.KeyCle] = Cle(kindOnglet, valeurs);
+                row.Cells[ImportRowColumns.KeyLibelle] = LibelleLigne(valeurs);
+                // N° et type de pièce gardés (non affichés) pour ouvrir le document dans Sage au double-clic.
+                if (kindOnglet == ImportKind.DocumentsVente)
+                    foreach (string cle in new[] { "DO_Piece", "DO_Type" })
+                        if (valeurs.TryGetValue(cle, out string valeur)) row.Cells[cle] = valeur ?? "";
+            }
+            else
+            {
+                foreach (KeyValuePair<string, string> v in valeurs)
+                    row.Cells[v.Key] = v.Value ?? "";
+                if (kindOnglet == ImportKind.DocumentsVente)
+                {
+                    // Entêtes et lignes dans un même tableau : client sous la même colonne.
+                    bool ligneArticle = string.Equals(onglet.Onglet, Onglets.LignesVente, StringComparison.OrdinalIgnoreCase);
+                    row.Cells[ImportRowColumns.KeyPartie] = ligneArticle ? "Ligne" : "Entête";
+                    if (ligneArticle && valeurs.TryGetValue("CT_Num", out string client))
+                        row.Cells["DO_Tiers"] = client ?? "";
+                }
+            }
+            return row;
+        }
+
+        /// <summary>Ajoute les erreurs d'un onglet (rejeté, absent ou averti) et, s'il est rejeté, ses colonnes en cause.</summary>
+        private static void AddOngletErrors(ImportRowsSnapshot snapshot, ResultatOnglet onglet, string libelleOnglet, bool complet)
+        {
+            if (onglet.Statut == StatutOnglet.Rejete)
+            {
+                snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = libelleOnglet, Message = onglet.Message });
+                if ((onglet.ColonnesManquantes?.Count ?? 0) > 0 || (onglet.ColonnesInconnues?.Count ?? 0) > 0)
+                {
+                    string prefixe = complet ? libelleOnglet + " : " : "";
+                    snapshot.MissingColumns ??= new List<string>();
+                    snapshot.UnknownColumns ??= new List<string>();
+                    snapshot.DetectedColumns ??= new List<string>();
+                    snapshot.MissingColumns.AddRange((onglet.ColonnesManquantes ?? new List<string>()).Select(c => prefixe + c));
+                    snapshot.UnknownColumns.AddRange((onglet.ColonnesInconnues ?? new List<string>()).Select(c => prefixe + c));
+                    snapshot.DetectedColumns.AddRange((onglet.ColonnesDetectees ?? new List<string>()).Select(c => prefixe + c));
+                }
+            }
+            else if (onglet.Statut == StatutOnglet.Absent)
+            {
+                snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = libelleOnglet, Message = onglet.Message ?? StatutOnglet.MessageAbsent });
+            }
+            else if (!string.IsNullOrWhiteSpace(onglet.Message))
+            {
+                // Avertissement sans rejet (ex. LI_No / CT_No non renvoyés faute de lecture SQL).
+                snapshot.Errors.Add(new ImportError { LineNumber = 0, ColumnName = libelleOnglet, Message = onglet.Message });
+            }
         }
 
         /// <summary>Contrôle des colonnes d'un traitement (null si aucun onglet n'a de colonne manquante ou inconnue).</summary>

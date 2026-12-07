@@ -35,6 +35,8 @@ namespace FlorenceDore.Connecteur.App.UI
         private readonly string _fileName;
         private readonly string _fichierGcmSage;
         private readonly bool _dark;
+        /// <summary>Palette du thème, pour les teintes propres au détail (lignes en erreur, voile, avertissements).</summary>
+        private readonly AppPalette _palette;
         private StatFilter _filter;
         private string _searchQuery = "";
 
@@ -93,15 +95,20 @@ namespace FlorenceDore.Connecteur.App.UI
         private const int PadCol = 12;
         private const int IndexColMinWidth = 56;
         private const int IndexColPad = 8;
+        /// <summary>Largeur ajoutée au texte d'un badge de statut (8 px de chaque côté).</summary>
+        private const int BadgeExtraWidth = 16;
+        // Hauteurs des bandeaux du haut : en-tête, tuiles de compteurs, barre de recherche.
+        private const int EnTeteHeight = 80;
+        private const int TuilesHeight = 106;
+        private const int RechercheHeight = 52;
 
-        private static readonly Font KickerFont = new("Segoe UI", 8.25F, FontStyle.Bold);
+        // Polices partagées (statiques, jamais libérées : ne pas les mettre dans un using).
+        /// <summary>Petits libellés en gras : surtitre, en-têtes de colonnes, badges de statut, libellés des tuiles.</summary>
+        private static readonly Font LabelFont = new("Segoe UI", 8.25F, FontStyle.Bold);
         private static readonly Font TitleFont = new("Segoe UI", 12.75F, FontStyle.Bold);
-        private static readonly Font SubFont = new("Consolas", 8.25F);
-        private static readonly Font ThFont = new("Segoe UI", 8.25F, FontStyle.Bold);
-        private static readonly Font CellFont = new("Segoe UI", 9F);
+        /// <summary>Texte à chasse fixe : nom du fichier, n° de ligne.</summary>
         private static readonly Font MonoFont = new("Consolas", 8.25F);
-        private static readonly Font BadgeFont = new("Segoe UI", 8.25F, FontStyle.Bold);
-        private static readonly Font MetricLabelFont = new("Segoe UI", 8.25F, FontStyle.Bold);
+        private static readonly Font CellFont = new("Segoe UI", 9F);
         private static readonly Font MetricValueFont = new("Segoe UI", 15F, FontStyle.Bold);
 
         /// <summary>
@@ -147,6 +154,7 @@ namespace FlorenceDore.Connecteur.App.UI
             _fileName = record?.Fichier ?? "";
             _filter = initialFilter;
             _dark = dark;
+            _palette = AppPalette.For(dark);
             _primary = primary;
             _text = textDark;
             _textMuted = textMuted;
@@ -158,8 +166,8 @@ namespace FlorenceDore.Connecteur.App.UI
             _red = red;
             _bgMuted60 = Blend(bg, bgMuted, 0.6f);
             _hoverRow = Blend(bg, bgMuted, 0.5f);
-            _errorRowBg = dark ? Color.FromArgb(52, 34, 38) : Color.FromArgb(255, 245, 245);
-            _errorRowHover = dark ? Color.FromArgb(62, 42, 46) : Color.FromArgb(252, 232, 232);
+            _errorRowBg = _palette.ErrorRowBg;
+            _errorRowHover = _palette.ErrorRowHover;
             _rowDivider = Color.FromArgb(178, border);
             _headerBg = Blend(bg, bgMuted, 0.7f);
             _searchBg = bgCard;
@@ -209,9 +217,9 @@ namespace FlorenceDore.Connecteur.App.UI
                 RowCount = 4,
                 BackColor = _bg
             };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 80F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 106F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, EnTeteHeight));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, TuilesHeight));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, RechercheHeight));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             _drawer.Controls.Add(layout);
 
@@ -255,9 +263,8 @@ namespace FlorenceDore.Connecteur.App.UI
             else
                 g.Clear(_bg);
 
-            // bg-foreground/20 — assombrissement léger comme effortless-work
-            Color dim = _dark ? Color.FromArgb(51, 0, 0, 0) : Color.FromArgb(51, 56, 66, 86);
-            using SolidBrush brush = new SolidBrush(dim);
+            // Voile sombre à 20 % d'opacité sur la capture floutée de la fenêtre.
+            using SolidBrush brush = new SolidBrush(_palette.Overlay);
             g.FillRectangle(brush, r);
         }
 
@@ -269,7 +276,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Label kicker = new Label
             {
                 Text = "EXÉCUTION",
-                Font = KickerFont,
+                Font = LabelFont,
                 ForeColor = _textMuted,
                 AutoSize = true,
                 Location = new Point(PadX, 16),
@@ -292,7 +299,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Label sub = new Label
             {
                 Text = $"{_record.Fichier} · {_record.Date.ToLocalTime():dd/MM/yyyy HH:mm}",
-                Font = SubFont,
+                Font = MonoFont,
                 ForeColor = _textMuted,
                 AutoSize = false,
                 Location = new Point(PadX, 54),
@@ -382,7 +389,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 e.Graphics.DrawString(glyph, gf, muted, r.X + 12, r.Y + 8);
 
                 Rectangle labelRect = new Rectangle(r.X + 28, r.Y + 8, Math.Max(r.Width - 36, 20), 18);
-                TextRenderer.DrawText(e.Graphics, label, MetricLabelFont, labelRect, _textMuted,
+                TextRenderer.DrawText(e.Graphics, label, LabelFont, labelRect, _textMuted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
                 e.Graphics.DrawString(value.ToString(), MetricValueFont, val, r.X + 12, r.Y + 30);
@@ -753,20 +760,21 @@ namespace FlorenceDore.Connecteur.App.UI
                 _prevPageBtn.Location = new Point(PadX, centerY);
                 _nextPageBtn.Location = new Point(bar.Width - PadX - _nextPageBtn.Width, centerY);
 
-                // Bloc central : libellé lignes + « Page » + picker + « / N »
-                int clusterW = _pageLabel.PreferredWidth + 16
-                  + pageCaption.PreferredWidth + 6
-                  + _pagePicker.Width + 6
+                // Bloc central : libellé lignes + « Page » + liste des pages + « / N »
+                const int ecartLibelle = 16, ecart = 6;
+                int clusterW = _pageLabel.PreferredWidth + ecartLibelle
+                  + pageCaption.PreferredWidth + ecart
+                  + _pagePicker.Width + ecart
                   + _pageTotalLabel.PreferredWidth;
                 int clusterX = Math.Max(_prevPageBtn.Right + 12, (bar.Width - clusterW) / 2);
                 int labelY = centerY + 4;
 
                 _pageLabel.Location = new Point(clusterX, labelY);
-                int x = _pageLabel.Right + 16;
+                int x = _pageLabel.Right + ecartLibelle;
                 pageCaption.Location = new Point(x, labelY);
-                x = pageCaption.Right + 6;
+                x = pageCaption.Right + ecart;
                 _pagePicker.Location = new Point(x, centerY - 1);
-                x = _pagePicker.Right + 6;
+                x = _pagePicker.Right + ecart;
                 _pageTotalLabel.Location = new Point(x, labelY);
             };
 
@@ -1167,7 +1175,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
             // Colonne Statut : assez large pour le badge le plus long (« Déjà importé »).
             int statut = widths.Length - 2;
-            int statutMin = TextRenderer.MeasureText(ImportRowColumns.StatusLabel(ImportRowStatus.AlreadyImported), BadgeFont).Width + 16 + 2 * PadCol;
+            int statutMin = TextRenderer.MeasureText(ImportRowColumns.StatusLabel(ImportRowStatus.AlreadyImported), LabelFont).Width + BadgeExtraWidth + 2 * PadCol;
             if (statut > 0 && widths[statut] < statutMin)
             {
                 int deficit = statutMin - widths[statut];
@@ -1194,12 +1202,12 @@ namespace FlorenceDore.Connecteur.App.UI
                 Rectangle cell = new Rectangle(x, 0, colWidths[i], HeaderHeight);
                 if (i == 0)
                 {
-                    TextRenderer.DrawText(g, headers[i], ThFont, cell, _textMuted,
+                    TextRenderer.DrawText(g, headers[i], LabelFont, cell, _textMuted,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
                 }
                 else
                 {
-                    TextRenderer.DrawText(g, headers[i].ToUpperInvariant(), ThFont,
+                    TextRenderer.DrawText(g, headers[i].ToUpperInvariant(), LabelFont,
                         new Rectangle(cell.X + PadCol, cell.Y, cell.Width - PadCol - 8, cell.Height),
                         _textMuted,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -1310,8 +1318,8 @@ namespace FlorenceDore.Connecteur.App.UI
         {
             var (badgeBg, badgeFg) = ImportRowColumns.StatusBadgeColors(status, _dark);
             string label = ImportRowColumns.StatusLabel(status);
-            Size textSize = TextRenderer.MeasureText(label, BadgeFont);
-            int badgeW = textSize.Width + 16;
+            Size textSize = TextRenderer.MeasureText(label, LabelFont);
+            int badgeW = textSize.Width + BadgeExtraWidth;
             int badgeH = 20;
             int bx = x + PadCol;
             int by = y + (RowHeight - badgeH) / 2;
@@ -1321,7 +1329,7 @@ namespace FlorenceDore.Connecteur.App.UI
             using GraphicsPath path = GraphicsHelper.CreateRoundedPath(badgeRect, badgeH / 2);
             using SolidBrush brush = new SolidBrush(badgeBg);
             g.FillPath(brush, path);
-            TextRenderer.DrawText(g, label, BadgeFont, badgeRect, badgeFg,
+            TextRenderer.DrawText(g, label, LabelFont, badgeRect, badgeFg,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 
@@ -1385,7 +1393,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
         private Panel BuildColumnValidationPanel()
         {
-            Color amber = Color.FromArgb(232, 148, 46);
+            Color amber = _palette.Warning;
             int contentW = Math.Max(280, (_drawer?.Width ?? 480) - PadX * 2);
 
             Panel scroll = new Panel
@@ -1398,7 +1406,7 @@ namespace FlorenceDore.Connecteur.App.UI
 
             int y = 16;
 
-            // Banner
+            // Bandeau d'alerte
             Panel banner = new Panel
             {
                 Location = new Point(PadX, y),
@@ -1440,7 +1448,7 @@ namespace FlorenceDore.Connecteur.App.UI
             scroll.Controls.Add(banner);
             y += banner.Height + 14;
 
-            // File chip
+            // Pastille du fichier
             Panel fileChip = new Panel
             {
                 Location = new Point(PadX, y),
@@ -1479,7 +1487,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 amber,
                 false);
 
-            // Spacer to ensure scroll extent
+            // Panneau vide en bas : garantit la hauteur de défilement après le dernier bloc.
             scroll.Controls.Add(new Panel
             {
                 Location = new Point(0, y + 8),
@@ -1591,12 +1599,8 @@ namespace FlorenceDore.Connecteur.App.UI
 
         private Panel CreateColumnPill(string text, Color tone, bool danger, int contentW)
         {
-            Color pillBg = danger
-                ? (_dark ? Color.FromArgb(70, tone) : Color.FromArgb(30, tone))
-                : (_dark ? Color.FromArgb(70, tone) : Color.FromArgb(30, tone));
-            Color pillFg = danger
-                ? tone
-                : (_dark ? Color.FromArgb(250, 180, 80) : Color.FromArgb(180, 110, 20));
+            Color pillBg = Color.FromArgb(_dark ? 70 : 30, tone);
+            Color pillFg = danger ? tone : _palette.WarningText;
 
             using Font font = new Font("Consolas", 8F);
             Size textSize = TextRenderer.MeasureText(text, font);

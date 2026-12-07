@@ -59,6 +59,30 @@ namespace FlorenceDore.Connecteur.App
             };
 
             const int cardRows = 2;
+            TableLayoutPanel stack = CreateImportsStack(cardRows);
+            content.Controls.Add(stack);
+
+            Panel importsHeader = CreateSectionHeader("Imports disponibles", "", out _);
+            stack.Controls.Add(importsHeader, 0, 0);
+
+            TableLayoutPanel importsGrid = CreateImportsGrid(cardRows);
+            stack.Controls.Add(importsGrid, 0, 1);
+            AddImportCards(importsGrid);
+
+            Panel runsHeader = BuildRunsHeader();
+            stack.Controls.Add(runsHeader, 0, 2);
+
+            HistoryRowTheme rowTheme = CreateHistoryRowTheme();
+            _importsTable = new HistoryTable(rowTheme, HistoryRowBuilder.BuildTableHeader(rowTheme));
+            _importsTable.Card.Dock = DockStyle.Fill;
+            stack.Controls.Add(_importsTable.Card, 0, 3);
+
+            return content;
+        }
+
+        /// <summary>Pile verticale de la vue : en-tête des imports, grille des cartes, en-tête et liste des exécutions.</summary>
+        private static TableLayoutPanel CreateImportsStack(int cardRows)
+        {
             TableLayoutPanel stack = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -73,11 +97,12 @@ namespace FlorenceDore.Connecteur.App
             stack.RowStyles.Add(new RowStyle(SizeType.Absolute, cardRows * (CardRowHeight + CardGap)));
             stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 58 + RunsHeaderTopGap));
             stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 380));
-            content.Controls.Add(stack);
+            return stack;
+        }
 
-            Panel importsHeader = CreateSectionHeader("Imports disponibles", "", out _);
-            stack.Controls.Add(importsHeader, 0, 0);
-
+        /// <summary>Grille vide des cartes d'import : CardColumns colonnes de même largeur, lignes de hauteur fixe.</summary>
+        private static TableLayoutPanel CreateImportsGrid(int cardRows)
+        {
             TableLayoutPanel importsGrid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -89,8 +114,12 @@ namespace FlorenceDore.Connecteur.App
                 importsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / CardColumns));
             for (int i = 0; i < cardRows; i++)
                 importsGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, CardRowHeight + CardGap));
-            stack.Controls.Add(importsGrid, 0, 1);
+            return importsGrid;
+        }
 
+        /// <summary>Crée les cartes d'import dans l'ordre imposé et les place dans la grille.</summary>
+        private void AddImportCards(TableLayoutPanel importsGrid)
+        {
             ImportCardTheme cardTheme = CreateImportCardTheme();
             _cartes.Clear();
             string fichier = _parametres?.NomFichier ?? "";
@@ -132,13 +161,34 @@ namespace FlorenceDore.Connecteur.App
                 // Écart sous chaque ligne, dernière comprise : toutes les cartes ont ainsi la même hauteur.
                 importsGrid.Controls.Add(WrapCell(cartes[i].Card, col < CardColumns - 1, true), col, row);
             }
+        }
 
+        /// <summary>En-tête « Exécutions récentes » avec la recherche dans l'historique et le bouton « Vider l'historique ».</summary>
+        private Panel BuildRunsHeader()
+        {
             Panel runsHeader = CreateSectionHeader(
                 "Exécutions récentes",
                 "Cliquez sur une ligne pour ouvrir le détail des lignes traitées.",
                 out Label runsSubtitle);
             runsHeader.Margin = new Padding(3, 3 + RunsHeaderTopGap, 3, 3);
 
+            Panel clearHistoryBtn = CreateClearHistoryButton();
+            runsHeader.Controls.Add(clearHistoryBtn);
+            clearHistoryBtn.BringToFront();
+
+            // Recherche dans l'historique, à gauche de « Vider l'historique » (déplacée de l'en-tête le 03/12/2026).
+            Panel historySearch = BuildHistorySearch();
+            runsHeader.Controls.Add(historySearch);
+            historySearch.BringToFront();
+
+            runsHeader.Resize += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, historySearch, runsSubtitle);
+            runsHeader.HandleCreated += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, historySearch, runsSubtitle);
+            return runsHeader;
+        }
+
+        /// <summary>Bouton « Vider l'historique » dessiné à la main : rouge au survol, clic = ClearAllHistory.</summary>
+        private Panel CreateClearHistoryButton()
+        {
             Panel clearHistoryBtn = new Panel
             {
                 Size = new Size(132, 30),
@@ -153,7 +203,7 @@ namespace FlorenceDore.Connecteur.App
                 r.Inflate(-1, -1);
                 bool hover = r.Contains(clearHistoryBtn.PointToClient(Cursor.Position));
                 using GraphicsPath path = GraphicsHelper.CreateRoundedPath(r, 6);
-                using SolidBrush fill = new SolidBrush(hover ? RedBg : (_dark ? Secondary : Color.FromArgb(248, 249, 251)));
+                using SolidBrush fill = new SolidBrush(hover ? RedBg : HeaderBg);
                 e.Graphics.FillPath(fill, path);
                 using Pen pen = new Pen(hover ? Red : BorderLight);
                 e.Graphics.DrawPath(pen, path);
@@ -165,25 +215,7 @@ namespace FlorenceDore.Connecteur.App
             clearHistoryBtn.MouseEnter += (s, e) => clearHistoryBtn.Invalidate();
             clearHistoryBtn.MouseLeave += (s, e) => clearHistoryBtn.Invalidate();
             clearHistoryBtn.Click += (s, e) => ClearAllHistory();
-            runsHeader.Controls.Add(clearHistoryBtn);
-            clearHistoryBtn.BringToFront();
-
-            // Recherche dans l'historique, à gauche de « Vider l'historique » (déplacée de l'en-tête le 03/12/2026).
-            Panel historySearch = BuildHistorySearch();
-            runsHeader.Controls.Add(historySearch);
-            historySearch.BringToFront();
-
-            runsHeader.Resize += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, historySearch, runsSubtitle);
-            runsHeader.HandleCreated += (s, e) => LayoutRunsHeader(runsHeader, clearHistoryBtn, historySearch, runsSubtitle);
-
-            stack.Controls.Add(runsHeader, 0, 2);
-
-            HistoryRowTheme rowTheme = CreateHistoryRowTheme();
-            _importsTable = new HistoryTable(rowTheme, HistoryRowBuilder.BuildTableHeader(rowTheme));
-            _importsTable.Card.Dock = DockStyle.Fill;
-            stack.Controls.Add(_importsTable.Card, 0, 3);
-
-            return content;
+            return clearHistoryBtn;
         }
 
         /// <summary>Crée une carte d'import disponible et branche son bouton sur RunImportAsync.</summary>
@@ -204,7 +236,7 @@ namespace FlorenceDore.Connecteur.App
                 IconBackground = miseEnAvant ? BgWhite : ImportCardFactory.IconBackground(accent, _dark),
                 IconForeground = accent,
                 CardBackground = miseEnAvant ? fondViolet : (Color?)null,
-                CardBorder = miseEnAvant ? (_dark ? Color.FromArgb(88, 82, 150) : Color.FromArgb(215, 213, 249)) : (Color?)null
+                CardBorder = miseEnAvant ? AccentBorder : (Color?)null
             }, theme, out FlatButton button, out Label lastRun);
             carte.Button = button;
             carte.LastRun = lastRun;
@@ -223,12 +255,12 @@ namespace FlorenceDore.Connecteur.App
             }
         }
 
-        private static void SetLastRunLabel(Label lbl, ImportRecord rec)
+        private void SetLastRunLabel(Label lbl, ImportRecord rec)
         {
             if (lbl == null) return;
             if (rec == null) { lbl.Text = "Jamais lancé"; lbl.ForeColor = Color.Gray; return; }
             lbl.Text = RelativeTimeFormat.Format(rec.Date);
-            lbl.ForeColor = rec.IsOk ? Color.FromArgb(61, 184, 122) : Color.FromArgb(224, 82, 82);
+            lbl.ForeColor = rec.IsOk ? Green : Red;
         }
 
         /// <summary>
@@ -298,7 +330,6 @@ namespace FlorenceDore.Connecteur.App
 
         private HistoryRowTheme CreateHistoryRowTheme() => new()
         {
-            Dark = _dark,
             BgWhite = BgWhite,
             BorderLight = BorderLight,
             TextDark = TextDark,
@@ -307,7 +338,9 @@ namespace FlorenceDore.Connecteur.App
             Green = Green,
             GreenBg = GreenBg,
             Red = Red,
-            RedBg = RedBg
+            RedBg = RedBg,
+            HeaderBg = HeaderBg,
+            RowHover = RowHover
         };
 
         private HistoryRowActions CreateHistoryRowActions() => new()

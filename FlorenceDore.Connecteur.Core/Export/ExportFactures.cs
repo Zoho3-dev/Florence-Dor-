@@ -80,7 +80,8 @@ namespace FlorenceDore.Connecteur.Export
                 return dernier == null || (maintenant - dernier.Value).TotalHours >= p.ExportToutesLesHeures;
 
             TimeSpan heure;
-            if (!TimeSpan.TryParse(p.ExportHeure ?? "18:00", CultureInfo.InvariantCulture, out heure)) heure = new TimeSpan(18, 0, 0);
+            if (!TimeSpan.TryParse(p.ExportHeure, CultureInfo.InvariantCulture, out heure))
+                heure = TimeSpan.Parse(Parametres.ExportHeureDefaut, CultureInfo.InvariantCulture);
             DateTime echeance = maintenant.Date + heure;
             return maintenant >= echeance && (dernier == null || dernier.Value < echeance);
         }
@@ -109,17 +110,7 @@ namespace FlorenceDore.Connecteur.Export
             if (du.HasValue && au.HasValue && du.Value > au.Value)
                 throw new ArgumentException("La date de début de la période est postérieure à la date de fin.");
             DateTime debut = DateTime.Now;
-            var entree = new EntreeHistorique
-            {
-                Id = Guid.NewGuid().ToString("N").Substring(0, 8),
-                Debut = debut,
-                Flux = "Export",
-                Mode = automatique ? ModeTraitement.Auto : ModeTraitement.Manuel,
-                Libelle = Libelle,
-                FichierJournal = _journal.Fichier,
-                Base = _p.NomBase,
-                Production = _p.Production
-            };
+            EntreeHistorique entree = NouvelleEntree(automatique, debut);
 
             try
             {
@@ -144,32 +135,8 @@ namespace FlorenceDore.Connecteur.Export
                 else
                 {
                     List<Dictionary<string, object>> lignes = LireLignes(du, au, new HashSet<string>(entetes.Select(Cle), StringComparer.OrdinalIgnoreCase));
-                    string nom = "FLORENCE_DORE_EXPORT_FACTURES_" + debut.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".xlsx";
-                    entree.Fichier = nom;
-                    entree.FichierRetour = _historique.CheminArchiveRetour(nom);
-                    Ecrire(entree.FichierRetour, entetes, lignes);
-
-                    Directory.CreateDirectory(_p.DossierSortie);
-                    entree.FichierRetourSortie = Path.Combine(_p.DossierSortie, nom);
-                    File.Copy(entree.FichierRetour, entree.FichierRetourSortie, true);
-
-                    int comptabilisees = 0;
-                    foreach (Dictionary<string, object> facture in entetes)
-                    {
-                        bool comptabilisee = TypeDocument(facture) == TypeFactureComptabilisee;
-                        if (comptabilisee) comptabilisees++;
-                        resEntetes.Ok++;
-                        resEntetes.Creations++;
-                        resEntetes.Lignes.Add(new LigneTraitee
-                        {
-                            Ligne = resEntetes.Ok + 1,
-                            Statut = StatutLigne.Cree,
-                            Valeurs = Resume(facture),
-                            Remarque = (comptabilisee ? "Facture comptabilisée (7)" : "Facture (6)") + (Avoir(facture) ? " — avoir" : string.Empty)
-                        });
-                    }
-                    resLignes.Ok = lignes.Count;
-                    resLignes.Creations = lignes.Count;
+                    ProduireFichier(entree, debut, entetes, lignes);
+                    int comptabilisees = RemplirResultats(resEntetes, resLignes, entetes, lignes.Count);
                     entree.Message = string.Format("{0} facture(s) {1} envoyée(s) : {2} comptabilisée(s) (7), {3} non comptabilisée(s) (6) ; {4} ligne(s).",
                         entetes.Count, periode, comptabilisees, entetes.Count - comptabilisees, lignes.Count);
                     _journal.Ecrire(entree.Message + " Fichier : " + entree.FichierRetourSortie);
@@ -186,6 +153,65 @@ namespace FlorenceDore.Connecteur.Export
             }
 
             entree.Fin = DateTime.Now;
+            EnregistrerHistorique(entree);
+            return entree;
+        }
+
+        /// <summary>Entrée d'historique de l'export, créée au lancement (statut et résultats renseignés ensuite).</summary>
+        private EntreeHistorique NouvelleEntree(bool automatique, DateTime debut)
+        {
+            return new EntreeHistorique
+            {
+                Id = Guid.NewGuid().ToString("N").Substring(0, 8),
+                Debut = debut,
+                Flux = FluxTraitement.Export,
+                Mode = automatique ? ModeTraitement.Auto : ModeTraitement.Manuel,
+                Libelle = Libelle,
+                FichierJournal = _journal.Fichier,
+                Base = _p.NomBase,
+                Production = _p.Production
+            };
+        }
+
+        /// <summary>Fichier des factures : écrit dans l'archive de l'historique, puis copié dans le dossier Sortie pour Flowork.</summary>
+        private void ProduireFichier(EntreeHistorique entree, DateTime debut, List<Dictionary<string, object>> entetes, List<Dictionary<string, object>> lignes)
+        {
+            string nom = "FLORENCE_DORE_EXPORT_FACTURES_" + debut.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".xlsx";
+            entree.Fichier = nom;
+            entree.FichierRetour = _historique.CheminArchiveRetour(nom);
+            Ecrire(entree.FichierRetour, entetes, lignes);
+
+            Directory.CreateDirectory(_p.DossierSortie);
+            entree.FichierRetourSortie = Path.Combine(_p.DossierSortie, nom);
+            File.Copy(entree.FichierRetour, entree.FichierRetourSortie, true);
+        }
+
+        /// <summary>Résultats pour l'historique : une ligne par facture envoyée, nombre de lignes ; renvoie le nombre de factures comptabilisées (7).</summary>
+        private static int RemplirResultats(ResultatOnglet resEntetes, ResultatOnglet resLignes, List<Dictionary<string, object>> entetes, int nbLignes)
+        {
+            int comptabilisees = 0;
+            foreach (Dictionary<string, object> facture in entetes)
+            {
+                bool comptabilisee = TypeDocument(facture) == TypeFactureComptabilisee;
+                if (comptabilisee) comptabilisees++;
+                resEntetes.Ok++;
+                resEntetes.Creations++;
+                resEntetes.Lignes.Add(new LigneTraitee
+                {
+                    Ligne = resEntetes.Ok + 1,
+                    Statut = StatutLigne.Cree,
+                    Valeurs = Resume(facture),
+                    Remarque = (comptabilisee ? "Facture comptabilisée (7)" : "Facture (6)") + (Avoir(facture) ? " — avoir" : string.Empty)
+                });
+            }
+            resLignes.Ok = nbLignes;
+            resLignes.Creations = nbLignes;
+            return comptabilisees;
+        }
+
+        /// <summary>Enregistre l'entrée dans l'historique ; un échec est ajouté à son message, sans lever d'exception.</summary>
+        private void EnregistrerHistorique(EntreeHistorique entree)
+        {
             try
             {
                 _historique.Enregistrer(entree);
@@ -197,7 +223,6 @@ namespace FlorenceDore.Connecteur.Export
                     + "historique non enregistré : " + ex.Message;
                 _journal.Ecrire("ERREUR : historique non enregistré : " + ex.Message);
             }
-            return entree;
         }
 
         /// <summary>

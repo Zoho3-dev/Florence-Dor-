@@ -132,7 +132,7 @@ namespace FlorenceDore.Connecteur.App
             {
                 "Objets Métiers · Sage V12", _parametres.NomBase,
                 _parametres.SqlConfiguree ? $"{_parametres.SqlServeurEffectif} · {_parametres.SqlBaseEffective}" : "Non configurée",
-                Parametres.Fichier, "1.0.0"
+                Parametres.Fichier, VersionApplication.ToString(3)
             };
             string[] envGlyphs = { "", "", "", "", "" };
 
@@ -440,7 +440,8 @@ namespace FlorenceDore.Connecteur.App
                 BuildSettingsField("Compte de vente par défaut", "Si la colonne est vide.", _setCompteVente, null),
                 BuildSettingsField("Catégorie comptable de vente", "Ligne de la fiche article.", _setCategorie, null),
                 BuildSettingsField("Correspondance codes taxe", "Flowork=Sage, ex. V20=4", _setCodesTaxe, null),
-                BuildSettingsField("Période d'export des factures", "En jours (90) : réexportée à chaque export.", _setJoursExport, null)
+                BuildSettingsField("Période d'export des factures",
+                    $"En jours ({Parametres.JoursExportFacturesDefaut}) : réexportée à chaque export.", _setJoursExport, null)
             };
             return BuildSettingsFormCard("Règles d'import et d'export",
                 "Valeurs utilisées par le moteur pour les clients, les articles, les documents de vente et l'export des factures.", champs, 0);
@@ -506,7 +507,7 @@ namespace FlorenceDore.Connecteur.App
                 || joursExport <= 0 || joursExport > Parametres.JoursExportFacturesMax)
             {
                 MessageBox.Show(this, "La période d'export des factures doit être un nombre de jours entre 1 et "
-                    + Parametres.JoursExportFacturesMax + " (ex. 90).",
+                    + Parametres.JoursExportFacturesMax + " (ex. " + Parametres.JoursExportFacturesDefaut + ").",
                     "Paramètres", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -914,7 +915,7 @@ namespace FlorenceDore.Connecteur.App
             bool selected = _themeMode == mode;
             Card option = new Card
             {
-                BackColor = selected ? (_dark ? Secondary : Color.FromArgb(253, 245, 236)) : BgWhite,
+                BackColor = selected ? SelectionBg : BgWhite,
                 BorderColor = selected ? Primary : BorderLight,
                 Radius = 10,
                 Cursor = Cursors.Hand

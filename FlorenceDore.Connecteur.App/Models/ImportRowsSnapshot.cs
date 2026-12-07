@@ -2,7 +2,7 @@
  * ImportRowsSnapshot.cs — Instantané des résultats ligne à ligne d'un import.
  *
  * Rôle : regrouper les résultats détaillés et les erreurs globales pour un enregistrement donné.
- * Responsabilité : servir de conteneur sérialisable vers JSON pour la persistance des détails.
+ * Responsabilité : contenir le détail construit à la demande depuis l'historique du moteur (rien n'est écrit sur disque).
  * Utilité : permet la consultation ultérieure du détail d'un import depuis l'historique.
  * Interactions : ImportRowResult, ImportError, ImportHistoryStore ; consommé par les vues de détail.
  */
@@ -11,7 +11,7 @@ using System.Collections.Generic;
 namespace FlorenceDore.Connecteur.App.Models
 {
     /// <summary>
-    /// Instantané persisté des lignes traitées et des erreurs associées à un import.
+    /// Lignes traitées et erreurs d'une exécution, construites par <c>ImportHistoryStore.LoadSnapshot</c>.
     /// </summary>
     public class ImportRowsSnapshot
     {

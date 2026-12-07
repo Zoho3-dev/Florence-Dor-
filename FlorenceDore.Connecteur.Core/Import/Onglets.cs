@@ -1,7 +1,8 @@
 namespace FlorenceDore.Connecteur.Import
 {
     /// <summary>
-    /// Noms des onglets du classeur Flowork (figés, dictionnaire du 16/11/2026), dans l'ordre d'import.
+    /// Noms des onglets du classeur Flowork (figés, dictionnaire du 16/11/2026). L'ordre d'import est celui de
+    /// <see cref="TraitementClasseur.Imports"/>, puis les documents de vente.
     /// </summary>
     public static class Onglets
     {

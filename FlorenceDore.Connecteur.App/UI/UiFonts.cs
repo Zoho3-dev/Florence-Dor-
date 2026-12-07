@@ -4,7 +4,7 @@
  * Rôle : fournir des polices cohérentes à tous les composants personnalisés.
  * Responsabilité : exposer une variante semi-grasse via Segoe UI + Bold (famille « Semibold » invalide).
  * Utilité : harmoniser la typographie des boutons, cartes, lignes d'historique et badges.
- * Interactions : consommée par FlatButton, HistoryRowBuilder, ImportCardFactory et NavItem.
+ * Interactions : FlatButton, DateField, HistoryRowBuilder, ImportCardFactory et les vues de MainForm.
  */
 using System.Drawing;
 

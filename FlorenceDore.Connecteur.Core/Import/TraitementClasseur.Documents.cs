@@ -65,15 +65,15 @@ namespace FlorenceDore.Connecteur.Import
                 foreach (ResultatOnglet r in resultats)
                 {
                     r.Statut = StatutOnglet.Absent;
-                    r.Message = "Onglet absent du fichier reçu.";
+                    r.Message = StatutOnglet.MessageAbsent;
                 }
                 _journal.Ecrire("[" + Onglets.DocumentsVente + "] onglets des documents de vente absents : ignorés.");
                 SignalerDocuments(progression, 0, 0, resEntetes);
                 return resultats;
             }
 
-            string erreurEntetes = aEntetes ? ControlerEntetes(ongletEntetes, DocumentVenteImport.ChampsEntete, resEntetes) : "Onglet absent du fichier reçu.";
-            string erreurLignes = aLignes ? ControlerEntetes(ongletLignes, DocumentVenteImport.ChampsLignes, resLignes) : "Onglet absent du fichier reçu.";
+            string erreurEntetes = aEntetes ? ControlerEntetes(ongletEntetes, DocumentVenteImport.ChampsEntete, resEntetes) : StatutOnglet.MessageAbsent;
+            string erreurLignes = aLignes ? ControlerEntetes(ongletLignes, DocumentVenteImport.ChampsLignes, resLignes) : StatutOnglet.MessageAbsent;
             int statutEntetes = aEntetes ? FichierRetour.AjouterColonnes(ongletEntetes, DocumentVenteImport.ChampsEntete.Length) : 0;
             int statutLignes = aLignes ? FichierRetour.AjouterColonnes(ongletLignes, DocumentVenteImport.ChampsLignes.Length) : 0;
             if (erreurEntetes != null || erreurLignes != null)
@@ -102,49 +102,64 @@ namespace FlorenceDore.Connecteur.Import
             {
                 numero++;
                 if (numero == 1 || numero % 5 == 0) SignalerDocuments(progression, numero, total, null);
-
-                if (!document.Valide)
-                {
-                    RejeterDocument(document, resEntetes, resLignes, statutEntetes, statutLignes);
-                    continue;
-                }
-
-                if (document.DejaImporte != null)
-                {
-                    MarquerDejaImporte(document, resEntetes, resLignes, statutEntetes, statutLignes);
-                    continue;
-                }
-
-                if (simulation)
-                {
-                    ValiderDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, null, true);
-                    continue;
-                }
-
-                try
-                {
-                    DocumentVenteImport.BonCree cree = DocumentVenteImport.Creer(
-                        document.Entete.Ligne, document.Lignes.Select(l => l.Ligne).ToList(), sage, sql, IntitulesSage.Documents01A04);
-                    document.Remarques.AddRange(cree.Remarques);
-                    EcrireRetourBon(document.Entete.Xl, cree);
-                    ValiderDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, cree, false);
-                    if (sql != null && sql.PiecesConnues != null) sql.PiecesConnues.Add(document.Piece);
-                    crees.Add(document);
-                }
-                catch (DocumentDejaImporteException ex)
-                {
-                    document.DejaImporte = ex.Message;
-                    MarquerDejaImporte(document, resEntetes, resLignes, statutEntetes, statutLignes);
-                }
-                catch (Exception ex)
-                {
-                    document.Erreurs.Add(ex.Message);
-                    RejeterDocument(document, resEntetes, resLignes, statutEntetes, statutLignes);
-                }
+                TraiterDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, sage, sql, crees);
             }
 
             if (crees.Count > 0) CompleterLieuxDesBons(ongletEntetes, crees, resEntetes);
 
+            TerminerDocuments(resultats, documents, crees, entetes.Count, lignes.Count, simulation);
+            SignalerDocuments(progression, total, total, resEntetes);
+            return resultats;
+        }
+
+        /// <summary>Traite un document regroupé : rejet, déjà importé, validation (simulation) ou création dans Sage (rejet si Sage refuse).</summary>
+        private void TraiterDocument(Document document, ResultatOnglet resEntetes, ResultatOnglet resLignes, int statutEntetes, int statutLignes,
+                                     SageConnexion sage, DocumentVenteImport.ContexteSql sql, List<Document> crees)
+        {
+            if (!document.Valide)
+            {
+                RejeterDocument(document, resEntetes, resLignes, statutEntetes, statutLignes);
+                return;
+            }
+
+            if (document.DejaImporte != null)
+            {
+                MarquerDejaImporte(document, resEntetes, resLignes, statutEntetes, statutLignes);
+                return;
+            }
+
+            if (sage == null) // simulation : rien n'est créé dans Sage
+            {
+                ValiderDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, null, true);
+                return;
+            }
+
+            try
+            {
+                DocumentVenteImport.BonCree cree = DocumentVenteImport.Creer(
+                    document.Entete.Ligne, document.Lignes.Select(l => l.Ligne).ToList(), sage, sql, IntitulesSage.Documents01A04);
+                document.Remarques.AddRange(cree.Remarques);
+                EcrireRetourBon(document.Entete.Xl, cree);
+                ValiderDocument(document, resEntetes, resLignes, statutEntetes, statutLignes, cree, false);
+                if (sql != null && sql.PiecesConnues != null) sql.PiecesConnues.Add(document.Piece);
+                crees.Add(document);
+            }
+            catch (DocumentDejaImporteException ex)
+            {
+                document.DejaImporte = ex.Message;
+                MarquerDejaImporte(document, resEntetes, resLignes, statutEntetes, statutLignes);
+            }
+            catch (Exception ex)
+            {
+                document.Erreurs.Add(ex.Message);
+                RejeterDocument(document, resEntetes, resLignes, statutEntetes, statutLignes);
+            }
+        }
+
+        /// <summary>Fin du traitement des documents : statut des deux onglets, lignes dans l'ordre du fichier, bilan au journal.</summary>
+        private void TerminerDocuments(List<ResultatOnglet> resultats, List<Document> documents, List<Document> crees,
+                                       int nbEntetes, int nbLignes, bool simulation)
+        {
             foreach (ResultatOnglet r in resultats)
             {
                 r.Statut = r.Rejets > 0 ? StatutOnglet.AvecRejets : StatutOnglet.Succes;
@@ -153,9 +168,7 @@ namespace FlorenceDore.Connecteur.Import
             int dejaImportes = documents.Count(d => d.Valide && d.DejaImporte != null);
             _journal.Ecrire(string.Format("[{0}] {1} document(s) : {2} {3}, {4} déjà importé(s) (ignorés), {5} rejeté(s) ; {6} ligne(s) d'entête, {7} ligne(s) d'articles.",
                 DocumentVenteImport.Libelle, documents.Count, simulation ? documents.Count(d => d.Valide && d.DejaImporte == null) : crees.Count,
-                simulation ? "valide(s)" : "créé(s) dans Sage", dejaImportes, documents.Count(d => !d.Valide), entetes.Count, lignes.Count));
-            SignalerDocuments(progression, total, total, resEntetes);
-            return resultats;
+                simulation ? "valide(s)" : "créé(s) dans Sage", dejaImportes, documents.Count(d => !d.Valide), nbEntetes, nbLignes));
         }
 
         private void RejeterOngletDocuments(IXLWorksheet onglet, int colonneStatut, ResultatOnglet resultat, string erreurPropre, string erreurAutreOnglet)
@@ -163,7 +176,7 @@ namespace FlorenceDore.Connecteur.Import
             if (onglet == null)
             {
                 resultat.Statut = StatutOnglet.Absent;
-                resultat.Message = "Onglet absent du fichier reçu.";
+                resultat.Message = StatutOnglet.MessageAbsent;
                 return;
             }
             resultat.Statut = StatutOnglet.Rejete;

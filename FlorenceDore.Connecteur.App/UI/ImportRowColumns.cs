@@ -225,21 +225,17 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>
         /// Retourne les couleurs de fond et de texte du badge de statut pour une ligne.
         /// </summary>
-        public static (Color bg, Color fg) StatusBadgeColors(ImportRowStatus status, bool dark) => status switch
+        public static (Color bg, Color fg) StatusBadgeColors(ImportRowStatus status, bool dark)
         {
-            ImportRowStatus.Created => (
-                dark ? Color.FromArgb(30, 52, 42) : Color.FromArgb(232, 248, 240),
-                dark ? Color.FromArgb(74, 200, 130) : Color.FromArgb(61, 184, 122)),
-            ImportRowStatus.Error => (
-                dark ? Color.FromArgb(58, 36, 40) : Color.FromArgb(252, 236, 236),
-                dark ? Color.FromArgb(240, 104, 104) : Color.FromArgb(224, 82, 82)),
-            // Avertissement (orange) : document déjà dans Sage, non modifié.
-            ImportRowStatus.AlreadyImported => (
-                dark ? Color.FromArgb(58, 46, 28) : Color.FromArgb(255, 244, 229),
-                dark ? Color.FromArgb(240, 170, 80) : Color.FromArgb(214, 130, 32)),
-            _ => (
-                dark ? Color.FromArgb(42, 42, 72) : Color.FromArgb(238, 240, 252),
-                dark ? Color.FromArgb(122, 114, 236) : Color.FromArgb(92, 79, 224))
-        };
+            AppPalette p = AppPalette.For(dark);
+            return status switch
+            {
+                ImportRowStatus.Created => (p.GreenBg, p.Green),
+                ImportRowStatus.Error => (p.RedBg, p.Red),
+                // Avertissement (orange) : document déjà dans Sage, non modifié.
+                ImportRowStatus.AlreadyImported => (p.OrangeBg, p.Orange),
+                _ => (p.IndigoBg, p.Indigo)
+            };
+        }
     }
 }

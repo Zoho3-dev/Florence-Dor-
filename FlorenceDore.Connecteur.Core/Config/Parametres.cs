@@ -101,22 +101,33 @@ namespace FlorenceDore.Connecteur.Config
         /// </summary>
         [DataMember] public int JoursExportFactures { get; set; }
 
+        /// <summary>Période par défaut, en jours.</summary>
+        public const int JoursExportFacturesDefaut = 90;
+
         /// <summary>Borne haute de la période (10 ans) : au-delà, le calcul de la date de début est impossible.</summary>
         public const int JoursExportFacturesMax = 3650;
 
+        /// <summary>Heure par défaut de l'export automatique quotidien (« HH:mm »).</summary>
+        public const string ExportHeureDefaut = "18:00";
+
         public int JoursExportFacturesEffectif
         {
-            get { return JoursExportFactures > 0 && JoursExportFactures <= JoursExportFacturesMax ? JoursExportFactures : 90; }
+            get { return JoursExportFactures > 0 && JoursExportFactures <= JoursExportFacturesMax ? JoursExportFactures : JoursExportFacturesDefaut; }
         }
 
         // Automatisation (console lancée par le Planificateur de tâches Windows). Réunion du 01/12/2026 : plus réglée
         // dans l'interface ; la tâche planifiée et sa fréquence seront définies dans une étape ultérieure, après
-        // validation du fonctionnement manuel. La console lit encore ces clés (valeurs par défaut).
+        // validation du fonctionnement manuel. La console lit encore ces clés (valeurs par défaut), sauf
+        // IntervalleImportMinutes.
         /// <summary>
         /// true = la console lancée par le Planificateur de tâches ne fait rien (automatisation suspendue).
         /// Formulé « désactivée » pour qu'un fichier de paramètres existant, sans cette clé, reste actif.
         /// </summary>
         [DataMember] public bool AutomatisationDesactivee { get; set; }
+        /// <summary>
+        /// Fréquence prévue de la tâche planifiée, en minutes : simple information pour qui crée la tâche. Le connecteur
+        /// ne la lit pas, c'est le Planificateur de tâches qui fixe la fréquence.
+        /// </summary>
         [DataMember] public int IntervalleImportMinutes { get; set; }
         [DataMember] public bool ExportAutomatique { get; set; }
         /// <summary>0 = une fois par jour à ExportHeure.</summary>
@@ -233,11 +244,11 @@ namespace FlorenceDore.Connecteur.Config
                 NomFichier = "FLORENCE_DORE_IMPORT_SAGE.xlsx",
                 CompteVenteDefaut = "70710000",
                 CategorieComptaVente = CategorieComptaVenteParDefaut,
-                JoursExportFactures = 90,
+                JoursExportFactures = JoursExportFacturesDefaut,
                 IntervalleImportMinutes = 15,
                 ExportAutomatique = true,
                 ExportToutesLesHeures = 0,
-                ExportHeure = "18:00"
+                ExportHeure = ExportHeureDefaut
             };
         }
 

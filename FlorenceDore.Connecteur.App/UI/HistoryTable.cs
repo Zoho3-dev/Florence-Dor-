@@ -59,7 +59,7 @@ namespace FlorenceDore.Connecteur.App.UI
             Panel headerHost = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = theme.Dark ? theme.Secondary : Color.FromArgb(248, 249, 251)
+                BackColor = theme.HeaderBg
             };
             header.Height = HeaderHeight;
             headerHost.Controls.Add(header);

@@ -20,6 +20,14 @@ namespace FlorenceDore.Connecteur.Historique
         public const string Rejete = "Rejete";
         /// <summary>Onglet absent du classeur reçu.</summary>
         public const string Absent = "Absent";
+        /// <summary>Message enregistré pour un onglet absent.</summary>
+        public const string MessageAbsent = "Onglet absent du fichier reçu.";
+    }
+
+    public static class FluxTraitement
+    {
+        public const string Import = "Import";
+        public const string Export = "Export";
     }
 
     public static class ModeTraitement
@@ -105,7 +113,7 @@ namespace FlorenceDore.Connecteur.Historique
         [DataMember] public string Id { get; set; }
         [DataMember] public DateTime Debut { get; set; }
         [DataMember] public DateTime Fin { get; set; }
-        /// <summary>« Import » ou « Export ».</summary>
+        /// <summary><see cref="FluxTraitement"/> : « Import » ou « Export » (absent des anciens fichiers = import).</summary>
         [DataMember] public string Flux { get; set; }
         [DataMember] public string Mode { get; set; }
         [DataMember] public string Libelle { get; set; }

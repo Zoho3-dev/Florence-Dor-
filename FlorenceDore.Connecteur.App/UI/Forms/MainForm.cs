@@ -53,6 +53,12 @@ namespace FlorenceDore.Connecteur.App
         private Color GreenBg;
         private Color Red;
         private Color RedBg;
+        private Color HeaderBg;
+        private Color RowHover;
+        private Color AccentSoft;
+        private Color AccentBorder;
+        private Color AccentIcon;
+        private Color SelectionBg;
 
         private enum AppView { Imports, Exports, Settings }
 
@@ -92,6 +98,9 @@ namespace FlorenceDore.Connecteur.App
 
         private const string ExcelFilter =
             "Classeur Flowork (*.xlsx)|*.xlsx|Tous les fichiers (*.*)|*.*";
+
+        /// <summary>Version de l'application (celle de l'assemblage) : barre latérale et Paramètres.</summary>
+        private static readonly Version VersionApplication = typeof(MainForm).Assembly.GetName().Version;
 
         private static string ThemePath =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui-theme.txt");
@@ -360,7 +369,7 @@ namespace FlorenceDore.Connecteur.App
 
             Label version = new Label
             {
-                Text = "v1.0 · Sage V12",
+                Text = $"v{VersionApplication.Major}.{VersionApplication.Minor} · Sage V12",
                 Font = new Font("Segoe UI", 7.5F),
                 ForeColor = Color.FromArgb(110, 120, 145),
                 AutoSize = true,

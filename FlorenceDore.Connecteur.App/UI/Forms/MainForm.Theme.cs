@@ -24,7 +24,7 @@ namespace FlorenceDore.Connecteur.App
         /// <summary>Applique la palette claire ou sombre selon l'état <see cref="_dark"/>.</summary>
         private void ApplyPalette()
         {
-            ApplyPaletteColors(_dark ? AppPalette.Dark : AppPalette.Light);
+            ApplyPaletteColors(AppPalette.For(_dark));
         }
 
         /// <summary>Copie les couleurs de la palette vers les champs de MainForm.</summary>
@@ -53,6 +53,12 @@ namespace FlorenceDore.Connecteur.App
             GreenBg = palette.GreenBg;
             Red = palette.Red;
             RedBg = palette.RedBg;
+            HeaderBg = palette.HeaderBg;
+            RowHover = palette.RowHover;
+            AccentSoft = palette.AccentSoft;
+            AccentBorder = palette.AccentBorder;
+            AccentIcon = palette.AccentIcon;
+            SelectionBg = palette.SelectionBg;
             BackColor = BgApp;
         }
 
