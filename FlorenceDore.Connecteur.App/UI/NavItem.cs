@@ -53,7 +53,8 @@ namespace FlorenceDore.Connecteur.App.UI
         {
             this.SetStyle(ControlStyles.AllPaintingInWmPaint |
                           ControlStyles.UserPaint |
-                          ControlStyles.OptimizedDoubleBuffer, true);
+                          ControlStyles.OptimizedDoubleBuffer |
+                          ControlStyles.ResizeRedraw, true);
             Glyph = glyph;
             Caption = caption;
             Active = active;

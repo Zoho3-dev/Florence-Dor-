@@ -44,9 +44,11 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Initialise le bouton avec gestion du survol, du clic et de l'état désactivé.</summary>
         public FlatButton()
         {
+            // ResizeRedraw : libellé centré et flèche à droite redessinés à la nouvelle largeur (sinon libellé coupé).
             this.SetStyle(ControlStyles.AllPaintingInWmPaint |
                           ControlStyles.UserPaint |
-                          ControlStyles.OptimizedDoubleBuffer, true);
+                          ControlStyles.OptimizedDoubleBuffer |
+                          ControlStyles.ResizeRedraw, true);
             this.Size = new Size(120, 40);
             this.Cursor = Cursors.Hand;
             this.Font = UiFonts.SemiBold(9.5F);

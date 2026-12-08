@@ -46,9 +46,12 @@ namespace FlorenceDore.Connecteur.App.UI
         /// <summary>Initialise le style de peinture personnalisée avec double tampon.</summary>
         public Card()
         {
+            // ResizeRedraw : tout repeindre quand la carte change de taille (fenêtre agrandie), sinon Windows ne
+            // repeint que la bande découverte et l'ancienne bordure reste visible au milieu de la carte.
             this.SetStyle(ControlStyles.AllPaintingInWmPaint |
                           ControlStyles.UserPaint |
-                          ControlStyles.OptimizedDoubleBuffer, true);
+                          ControlStyles.OptimizedDoubleBuffer |
+                          ControlStyles.ResizeRedraw, true);
             this.BackColor = Color.White;
         }
 
