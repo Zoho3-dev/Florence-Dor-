@@ -16,6 +16,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using FlorenceDore.Connecteur.App.Services;
 using FlorenceDore.Connecteur.App.UI;
+using FlorenceDore.Connecteur.Config;
 
 namespace FlorenceDore.Connecteur.App
 {
@@ -117,6 +118,7 @@ namespace FlorenceDore.Connecteur.App
 
             SuspendLayout();
             ViderControles(this);
+            Text = Appellations.Texte(TitreFenetre);
             ApplyPalette();
             BuildUI();
             if (statusText != null) statusLabel.Text = statusText;
@@ -124,9 +126,12 @@ namespace FlorenceDore.Connecteur.App
             ResumeLayout();
         }
 
+        /// <summary>Titre de la fenêtre ; {Client} est le nom du client des Paramètres (carte Client et ERP).</summary>
+        private const string TitreFenetre = "{Client} — Connecteur Sage V12";
+
         private void InitializeForm()
         {
-            Text = "Florence Doré — Connecteur Sage V12";
+            Text = Appellations.Texte(TitreFenetre);
             Size = new Size(1240, 840);
             MinimumSize = new Size(1080, 720);
             StartPosition = FormStartPosition.CenterScreen;

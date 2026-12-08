@@ -176,7 +176,7 @@ namespace FlorenceDore.Connecteur.Export
         /// <summary>Fichier des factures : écrit dans l'archive de l'historique, puis copié dans le dossier Sortie pour Flowork.</summary>
         private void ProduireFichier(EntreeHistorique entree, DateTime debut, List<Dictionary<string, object>> entetes, List<Dictionary<string, object>> lignes)
         {
-            string nom = "FLORENCE_DORE_EXPORT_FACTURES_" + debut.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".xlsx";
+            string nom = _p.Noms.Prefixe + "_EXPORT_FACTURES_" + debut.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".xlsx";
             entree.Fichier = nom;
             entree.FichierRetour = _historique.CheminArchiveRetour(nom);
             Ecrire(entree.FichierRetour, entetes, lignes);

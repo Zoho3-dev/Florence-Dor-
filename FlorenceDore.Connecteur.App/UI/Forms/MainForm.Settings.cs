@@ -3,7 +3,8 @@
  * Fichier : UI/Forms/MainForm.Settings.cs (partial)
  * Rôle : Vue « Paramètres » de la fenêtre principale.
  * Responsabilité : Afficher l'environnement Sage ; éditer la connexion Sage (avec test), les dossiers
- *   d'échange et les règles d'import et d'export (parametres.json, partagé avec la console) ;
+ *   d'échange, les règles d'import et d'export, les noms du client et de l'ERP (parametres.json, partagé avec la
+ *   console) ;
  *   sélecteur de thème et carte Altaïs.
  * Utilité : Configuration du connecteur et de l'affichage pour l'utilisateur final.
  * Interactions : Parametres et SageConnexion (moteur), ExecuteurSage, ImportHistoryStore,
@@ -48,12 +49,15 @@ namespace FlorenceDore.Connecteur.App
         private TextBox _setCategorie;
         private TextBox _setJoursExport;
         private TextBox _setCodesTaxe;
+        private TextBox _setNomClient;
+        private TextBox _setNomErp;
+        private TextBox _setInfoLibreId;
 
         /// <summary>Hauteur d'une ligne de champs (libellé 22 + écart 8 + saisie 42 + marge).</summary>
         private const int SettingsFieldRowHeight = 80;
 
         /// <summary>
-        /// Construit la vue Paramètres (environnement, connexion, dossiers, règles, thème, Altaïs). L'automatisation
+        /// Construit la vue Paramètres (environnement, connexion, dossiers, règles, client et ERP, thème, Altaïs). L'automatisation
         /// n'y est plus réglée (réunion du 01/12/2026) : la tâche planifiée sera définie dans une étape ultérieure.
         /// </summary>
         private Panel BuildSettingsView()
@@ -76,6 +80,7 @@ namespace FlorenceDore.Connecteur.App
                 WrapSettingsCard(BuildSqlCard()),
                 WrapSettingsCard(BuildDossiersCard()),
                 WrapSettingsCard(BuildReglesCard()),
+                WrapSettingsCard(BuildClientErpCard()),
                 WrapSettingsCard(BuildEnregistrerCard())
             };
 
@@ -407,14 +412,14 @@ namespace FlorenceDore.Connecteur.App
 
             var champs = new List<Control>
             {
-                BuildSettingsField("Dossier d'entrée", "Dépôt du fichier Flowork.", _setEntree, () => ParcourirDossier(_setEntree)),
+                BuildSettingsField("Dossier d'entrée", Appellations.Texte("Dépôt du fichier {ERP}."), _setEntree, () => ParcourirDossier(_setEntree)),
                 BuildSettingsField("Dossier « Traités »", "Fichier renommé avec date et heure.", _setTraite, () => ParcourirDossier(_setTraite)),
-                BuildSettingsField("Dossier d'export", "Fichiers retour pour Flowork.", _setSortie, () => ParcourirDossier(_setSortie)),
+                BuildSettingsField("Dossier d'export", Appellations.Texte("Fichiers retour pour {ERP}."), _setSortie, () => ParcourirDossier(_setSortie)),
                 BuildSettingsField("Dossier des journaux", "Un journal par traitement.", _setLogs, () => ParcourirDossier(_setLogs)),
                 BuildSettingsField("Dossier de l'historique", "Partagé avec l'import automatique.", _setHistorique, () => ParcourirDossier(_setHistorique))
             };
             return BuildSettingsFormCard("Dossiers d'échange",
-                "Emplacements partagés avec Flowork et avec l'import automatique.", champs, 0);
+                Appellations.Texte("Emplacements partagés avec {ERP} et avec l'import automatique."), champs, 0);
         }
 
         // ─── Règles d'import et d'export ───────────────────────────────────────
@@ -427,8 +432,8 @@ namespace FlorenceDore.Connecteur.App
             _setCompteVente.Text = _parametres.CompteVenteDefaut ?? "";
             _setCategorie = MakeSettingsTextBox();
             _setCategorie.Text = _parametres.CategorieComptaVenteEffective;
-            // Intitulés Sage (informations libres ID Flowork, clients 02 à 04, documents 01 à 04 ; statistique
-            // « Famille client ») : fixés dans le code (IntitulesSage), plus réglés ici depuis le 03/12/2026.
+            // Intitulés Sage (informations libres clients 02 à 04, documents 01 à 04 ; statistique « Famille client ») :
+            // fixés dans le code (IntitulesSage) ; l'information libre de l'identifiant est dans la carte Client et ERP.
             _setJoursExport = MakeSettingsTextBox();
             _setJoursExport.Text = _parametres.JoursExportFacturesEffectif.ToString(CultureInfo.InvariantCulture);
             _setCodesTaxe = MakeSettingsTextBox();
@@ -436,15 +441,41 @@ namespace FlorenceDore.Connecteur.App
 
             var champs = new List<Control>
             {
-                BuildSettingsField("Nom du fichier Flowork", "Recherché dans le dossier d'entrée.", _setNomFichier, null),
+                BuildSettingsField(Appellations.Texte("Nom du fichier {ERP}"), "Recherché dans le dossier d'entrée.", _setNomFichier, null),
                 BuildSettingsField("Compte de vente par défaut", "Si la colonne est vide.", _setCompteVente, null),
                 BuildSettingsField("Catégorie comptable de vente", "Ligne de la fiche article.", _setCategorie, null),
-                BuildSettingsField("Correspondance codes taxe", "Flowork=Sage, ex. V20=4", _setCodesTaxe, null),
+                BuildSettingsField("Correspondance codes taxe", Appellations.Texte("{ERP}=Sage, ex. V20=4"), _setCodesTaxe, null),
                 BuildSettingsField("Période d'export des factures",
                     $"En jours ({Parametres.JoursExportFacturesDefaut}) : réexportée à chaque export.", _setJoursExport, null)
             };
             return BuildSettingsFormCard("Règles d'import et d'export",
                 "Valeurs utilisées par le moteur pour les clients, les articles, les documents de vente et l'export des factures.", champs, 0);
+        }
+
+        // ─── Client et ERP ─────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Noms du client et de son ERP, repris dans tous les textes (fenêtre, messages, guide) et dans le nom des
+        /// classeurs d'export ; information libre Sage qui reçoit l'identifiant du client. Voir Appellations.
+        /// </summary>
+        private Card BuildClientErpCard()
+        {
+            Appellations noms = _parametres.Noms;
+            _setNomClient = MakeSettingsTextBox();
+            _setNomClient.Text = noms.Client;
+            _setNomErp = MakeSettingsTextBox();
+            _setNomErp.Text = noms.Erp;
+            _setInfoLibreId = MakeSettingsTextBox();
+            _setInfoLibreId.Text = noms.IdErp;
+
+            var champs = new List<Control>
+            {
+                BuildSettingsField("Nom du client", "Fenêtre, guide, noms des fichiers.", _setNomClient, null),
+                BuildSettingsField("Nom de l'ERP", "Logiciel qui envoie le classeur.", _setNomErp, null),
+                BuildSettingsField("Information libre de l'ID", "Information libre client Sage.", _setInfoLibreId, null)
+            };
+            return BuildSettingsFormCard("Client et ERP",
+                "Noms affichés dans l'application, les messages et le guide ; information libre Sage de l'identifiant du client.", champs, 0);
         }
 
         // ─── Enregistrement ────────────────────────────────────────────────────
@@ -512,6 +543,19 @@ namespace FlorenceDore.Connecteur.App
                 return;
             }
 
+            foreach ((TextBox champ, string libelle) in new[]
+            {
+                (_setNomClient, "Nom du client"), (_setNomErp, "Nom de l'ERP"), (_setInfoLibreId, "Information libre de l'ID")
+            })
+            {
+                string refus = Appellations.Refus(champ.Text, libelle);
+                if (refus != null)
+                {
+                    MessageBox.Show(this, refus, "Paramètres", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+
             Parametres p = _parametres.Copie();
             p.SageFichierMae = _setMae.Text.Trim();
             p.SageFichierGcm = _setGcm.Text.Trim();
@@ -536,6 +580,10 @@ namespace FlorenceDore.Connecteur.App
                 : _setCategorie.Text.Trim();
             p.JoursExportFactures = joursExport;
             p.CorrespondanceCodesTaxe = string.IsNullOrWhiteSpace(_setCodesTaxe.Text) ? null : _setCodesTaxe.Text.Trim();
+            // Champ vidé = valeur par défaut (Florence Doré, Flowork, ID FLOWORK).
+            p.NomClient = string.IsNullOrWhiteSpace(_setNomClient.Text) ? null : _setNomClient.Text.Trim();
+            p.NomErp = string.IsNullOrWhiteSpace(_setNomErp.Text) ? null : _setNomErp.Text.Trim();
+            p.InfoLibreIdErp = string.IsNullOrWhiteSpace(_setInfoLibreId.Text) ? null : _setInfoLibreId.Text.Trim();
 
             string copieIllisible = Parametres.Fichier + ".illisible";
             if (_parametresIllisibles != null && MessageBox.Show(this,

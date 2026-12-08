@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using FlorenceDore.Connecteur.App.Models;
+using FlorenceDore.Connecteur.Config;
 
 namespace FlorenceDore.Connecteur.App.UI
 {
@@ -66,7 +67,7 @@ namespace FlorenceDore.Connecteur.App.UI
                     new ColumnSpec("Collectif", false, true, new[] { "CG_NumPrinc" }),
                     new ColumnSpec("Ville", false, true, new[] { "CT_Ville" }),
                     new ColumnSpec("Pays", false, true, new[] { "CT_Pays" }),
-                    new ColumnSpec("ID Flowork", false, true, new[] { "CT_InformationLibre01" }),
+                    new ColumnSpec(Appellations.Texte("ID {ERP}"), false, true, new[] { "CT_InformationLibre01" }),
                     new ColumnSpec("Payeur", false, false, new[] { "CT_NumPayeur" }),
                     new ColumnSpec("SIRET", false, false, new[] { "CT_Siret" }),
                     new ColumnSpec("N° TVA", false, false, new[] { "CT_Identifiant" }),

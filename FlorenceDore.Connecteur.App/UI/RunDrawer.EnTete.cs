@@ -60,6 +60,7 @@ namespace FlorenceDore.Connecteur.App.UI
             header.Controls.Add(sub);
 
             Panel close = CreerBoutonDessine(new Size(28, 28), Close);
+            close.AccessibleName = "Fermer";
             close.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -278,6 +279,8 @@ namespace FlorenceDore.Connecteur.App.UI
             bool accentFill = false)
         {
             Panel btn = CreerBoutonDessine(new Size(width, height), onClick);
+            // Nom lu par les lecteurs d'écran (et par l'outil des captures du guide) : le libellé est dessiné.
+            btn.AccessibleName = label;
             btn.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;

@@ -19,6 +19,7 @@ using System.Windows.Forms;
 using FlorenceDore.Connecteur.App.Models;
 using FlorenceDore.Connecteur.App.Services;
 using FlorenceDore.Connecteur.App.UI;
+using FlorenceDore.Connecteur.Config;
 using FlorenceDore.Connecteur.Import;
 
 namespace FlorenceDore.Connecteur.App
@@ -132,10 +133,10 @@ namespace FlorenceDore.Connecteur.App
                     "Tous les onglets dans l'ordre imposé, puis archivage du fichier.",
                     fichier),
                 CreerCarte(cardTheme, ImportKind.FamillesClients, Brand,
-                    "Familles clients Flowork, importées avant les comptes clients.",
+                    Appellations.Texte("Familles clients {ERP}, importées avant les comptes clients."),
                     Onglets.FamillesClients),
                 CreerCarte(cardTheme, ImportKind.Clients, Teal,
-                    "Création et mise à jour des comptes clients, ID Flowork, compte payeur.",
+                    Appellations.Texte("Création et mise à jour des comptes clients, ID {ERP}, compte payeur."),
                     Onglets.Clients),
                 CreerCarte(cardTheme, ImportKind.Contacts, Indigo,
                     "Contacts des clients : service, fonction, téléphone, e-mail.",
@@ -194,7 +195,9 @@ namespace FlorenceDore.Connecteur.App
                 Size = new Size(132, 30),
                 Cursor = Cursors.Hand,
                 BackColor = Color.Transparent,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                // Nom lu par les lecteurs d'écran (et par l'outil des captures du guide) : le texte est dessiné.
+                AccessibleName = "Vider l'historique"
             };
             clearHistoryBtn.Paint += (s, e) =>
             {

@@ -5,6 +5,7 @@ familles d'articles, articles, clients, contacts, lieux de livraison (palier 1),
 avec une interface graphique WinForms (même socle et mêmes composants que Plastem Import) et une console pour l'automatisation.
 
 Documentation technique complète (règles, correspondance des champs, messages de rejet, interface, tests) : **DOCUMENTATION.md**.
+Guide d'utilisation illustré : vue **Guide** de l'interface (`FlorenceDore.Connecteur.App/Guide/guide.md`, captures refaites par `Outils/CapturesGuide`, DOCUMENTATION.md § 10).
 
 Familles clients : importées dans la table F_FAMILLE de Sage (type Détail), comme le prévoit le dictionnaire.
 
@@ -35,8 +36,8 @@ carte Automatisation retirée (tâche planifiée à définir plus tard). Détail
   `C:\Program Files (x86)\Common Files\Sage\Objets métiers\objets100c.dll` (voir DOCUMENTATION.md § 9.2).
 - Paquets NuGet ClosedXML 0.104.2 et System.Security.Cryptography.ProtectedData (restaurés automatiquement).
 - Dans Sage (base de test ET base de production) : créer l'information libre client
-  « ID FLOWORK » qui reçoit l'ID Flowork, et les autres informations libres client et document
-  aux intitulés fixés dans `Config/IntitulesSage.cs`.
+  « ID FLOWORK » qui reçoit l'ID Flowork (nom réglable dans Paramètres > Client et ERP), et les autres
+  informations libres client et document aux intitulés fixés dans `Config/IntitulesSage.cs`.
 
 ## Configuration
 
@@ -45,6 +46,8 @@ Fichier commun aux deux programmes : `%ProgramData%\Altais\FlorenceDore\parametr
 Le plus simple est de le remplir depuis l'interface : **Paramètres** > Connexion Sage > **Tester la connexion** > **Enregistrer les paramètres**.
 Le mot de passe Sage y est chiffré (DPAPI, propre au poste) : un fichier copié d'un autre poste demande de le ressaisir.
 Un fichier illisible n'empêche pas d'ouvrir l'interface : elle le signale, et garde une copie `parametres.json.illisible` à l'enregistrement.
+La carte **Client et ERP** des Paramètres règle le nom du client, celui de l'ERP et l'information libre de l'identifiant :
+ils sont repris dans toute l'interface, les messages, le guide et le nom des classeurs d'export (DOCUMENTATION.md § 8).
 
 ## Lancement
 

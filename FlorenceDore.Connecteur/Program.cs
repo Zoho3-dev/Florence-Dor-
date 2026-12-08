@@ -40,8 +40,8 @@ namespace FlorenceDore.Connecteur
             bool exportForce = args.Any(a => string.Equals(a, "--export-factures", StringComparison.OrdinalIgnoreCase));
             if (simulation && exportForce)
             {
-                // L'export n'a pas de simulation : il déposerait un vrai fichier pour Flowork.
-                Console.Error.WriteLine("--simulation et --export-factures ne se combinent pas : l'export dépose toujours un vrai fichier pour Flowork.");
+                // L'export n'a pas de simulation : il déposerait un vrai fichier pour l'ERP.
+                Console.Error.WriteLine("--simulation et --export-factures ne se combinent pas : l'export dépose toujours un vrai fichier dans le dossier d'export.");
                 return 2;
             }
 

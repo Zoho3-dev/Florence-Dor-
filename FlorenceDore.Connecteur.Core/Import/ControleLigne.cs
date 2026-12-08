@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using FlorenceDore.Connecteur.Config;
 using FlorenceDore.Connecteur.Excel;
 
 namespace FlorenceDore.Connecteur.Import
@@ -28,7 +29,7 @@ namespace FlorenceDore.Connecteur.Import
                     case TypeChamp.Texte:
                         // Jamais tronqué (réunion du 01/12/2026) : la valeur trop longue n'est pas importée, le motif dit quoi raccourcir.
                         if (valeur.Length > champ.LongueurMax)
-                            erreurs.Add(string.Format("{0} : {1} caractères pour {2} maximum dans Sage (valeur non tronquée, à raccourcir dans Flowork)",
+                            erreurs.Add(string.Format(Appellations.Texte("{0} : {1} caractères pour {2} maximum dans Sage (valeur non tronquée, à raccourcir dans {ERP})"),
                                 champ.Nom, valeur.Length, champ.LongueurMax));
                         break;
 

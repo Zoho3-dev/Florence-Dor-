@@ -24,6 +24,7 @@ using FlorenceDore.Connecteur.App.Models;
 using FlorenceDore.Connecteur.App.Services;
 using FlorenceDore.Connecteur.App.UI;
 using FlorenceDore.Connecteur.Commun;
+using FlorenceDore.Connecteur.Config;
 using FlorenceDore.Connecteur.Export;
 using FlorenceDore.Connecteur.Historique;
 
@@ -465,7 +466,7 @@ namespace FlorenceDore.Connecteur.App
       };
       // Le dossier ne change qu'en enregistrant les paramètres, ce qui reconstruit l'interface : texte fixé ici.
       ToolTip infoBulle = new ToolTip();
-      infoBulle.SetToolTip(bouton, "Ouvrir le dossier d'export (récupéré par Flowork)\n" + (_parametres.DossierSortie ?? ""));
+      infoBulle.SetToolTip(bouton, Appellations.Texte("Ouvrir le dossier d'export (récupéré par {ERP})\n") + (_parametres.DossierSortie ?? ""));
       bouton.Disposed += (_, _) => infoBulle.Dispose();
       bouton.MouseEnter += (_, _) => { survol = true; bouton.Invalidate(); };
       bouton.MouseLeave += (_, _) => { survol = false; bouton.Invalidate(); };
@@ -506,7 +507,7 @@ namespace FlorenceDore.Connecteur.App
       };
       Label sub = new Label
       {
-        Text = "Fichiers renvoyés à Flowork : retours des imports et exports des factures. Cliquez sur l'icône Excel pour ouvrir le fichier.",
+        Text = Appellations.Texte("Fichiers renvoyés à {ERP} : retours des imports et exports des factures. Cliquez sur l'icône Excel pour ouvrir le fichier."),
         Font = new Font("Segoe UI", 8.5F),
         ForeColor = TextMuted,
         AutoSize = true,
@@ -562,7 +563,7 @@ namespace FlorenceDore.Connecteur.App
 
       _exportTable.SetRows(
         LoadRetours().ConvertAll<Control>(entree => HistoryRowBuilder.Create(ToRetourRecord(entree), rowTheme, actions)),
-        "Aucun fichier retour enregistré\nLancez un import pour produire le premier retour Flowork.",
+        Appellations.Texte("Aucun fichier retour enregistré\nLancez un import pour produire le premier retour {ERP}."),
         440);
     }
 

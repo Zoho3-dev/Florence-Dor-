@@ -9,6 +9,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FlorenceDore.Connecteur.Cor
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FlorenceDore.Connecteur", "FlorenceDore.Connecteur\FlorenceDore.Connecteur.csproj", "{6F3C2A1E-8B4D-4E2A-9C7F-1D2E3F4A5B6C}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Outils", "Outils", "{02E72BD5-3BD2-1A5C-1C2D-B6348AEF57BB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapturesGuide", "Outils\CapturesGuide\CapturesGuide.csproj", "{EA0CDCBB-22B0-482C-A0E1-3DEF18A427F8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,8 +31,15 @@ Global
 		{6F3C2A1E-8B4D-4E2A-9C7F-1D2E3F4A5B6C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6F3C2A1E-8B4D-4E2A-9C7F-1D2E3F4A5B6C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{6F3C2A1E-8B4D-4E2A-9C7F-1D2E3F4A5B6C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EA0CDCBB-22B0-482C-A0E1-3DEF18A427F8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EA0CDCBB-22B0-482C-A0E1-3DEF18A427F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EA0CDCBB-22B0-482C-A0E1-3DEF18A427F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EA0CDCBB-22B0-482C-A0E1-3DEF18A427F8}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{EA0CDCBB-22B0-482C-A0E1-3DEF18A427F8} = {02E72BD5-3BD2-1A5C-1C2D-B6348AEF57BB}
 	EndGlobalSection
 EndGlobal

@@ -57,10 +57,25 @@ namespace FlorenceDore.Connecteur.Config
             get { return string.IsNullOrWhiteSpace(CategorieComptaVente) ? CategorieComptaVenteParDefaut : CategorieComptaVente.Trim(); }
         }
 
-        // Intitulés Sage (informations libres clients et documents, statistique « Famille client ») : fixés dans le
-        // code, voir IntitulesSage. Les anciennes clés de parametres.json (InfoLibreIdFlowork, InfoLibreClient2…,
+        // Intitulés Sage (informations libres clients 02 à 04 et documents, statistique « Famille client ») : fixés dans
+        // le code, voir IntitulesSage. Les anciennes clés de parametres.json (InfoLibreIdFlowork, InfoLibreClient2…,
         // InfoLibreDonneurOrdre1…, StatistiqueFamilleClient) sont ignorées à la lecture et disparaissent au prochain
-        // enregistrement.
+        // enregistrement ; l'information libre de l'identifiant se règle de nouveau, sous la clé InfoLibreIdErp.
+
+        // Client et ERP (carte « Client et ERP » des Paramètres) : noms affichés dans l'interface, les messages et le
+        // guide, préfixe des noms de fichiers, information libre Sage de l'identifiant du client. Vides ou absents du
+        // fichier = valeurs de Florence Doré (voir Appellations).
+        [DataMember] public string NomClient { get; set; }
+        /// <summary>Nom de l'ERP, repris tel quel dans les textes : « fichier Flowork », « renvoyés à Flowork ».</summary>
+        [DataMember] public string NomErp { get; set; }
+        /// <summary>Information libre client Sage qui reçoit l'identifiant du client (CT_InformationLibre01).</summary>
+        [DataMember] public string InfoLibreIdErp { get; set; }
+
+        /// <summary>Noms du client et de l'ERP, valeurs par défaut comprises.</summary>
+        public Appellations Noms
+        {
+            get { return new Appellations(NomClient, NomErp, InfoLibreIdErp); }
+        }
 
         /// <summary>
         /// Correspondance des codes taxe Flowork → Sage, « V20=4 ; V10=3 » : Flowork envoie V20 (dictionnaire),
@@ -241,7 +256,7 @@ namespace FlorenceDore.Connecteur.Config
                 DossierTraite = racine + "Traite",
                 DossierLogs = racine + "Logs",
                 DossierHistorique = racine + "Historique",
-                NomFichier = "FLORENCE_DORE_IMPORT_SAGE.xlsx",
+                NomFichier = Appellations.ParDefaut.Prefixe + "_IMPORT_SAGE.xlsx",
                 CompteVenteDefaut = "70710000",
                 CategorieComptaVente = CategorieComptaVenteParDefaut,
                 JoursExportFactures = JoursExportFacturesDefaut,
@@ -252,7 +267,10 @@ namespace FlorenceDore.Connecteur.Config
             };
         }
 
-        /// <summary>Lit le fichier ; le crée avec les valeurs par défaut s'il n'existe pas.</summary>
+        /// <summary>
+        /// Lit le fichier ; le crée avec les valeurs par défaut s'il n'existe pas. Ses noms du client et de l'ERP
+        /// deviennent les noms courants des textes (Appellations.Courantes).
+        /// </summary>
         public static Parametres Charger()
         {
             if (!File.Exists(Fichier))
@@ -261,12 +279,16 @@ namespace FlorenceDore.Connecteur.Config
                 defaut.Enregistrer();
                 return defaut;
             }
-            return Json.Lire<Parametres>(Fichier);
+            Parametres lus = Json.Lire<Parametres>(Fichier);
+            Appellations.Definir(lus.Noms);
+            return lus;
         }
 
+        /// <summary>Écrit le fichier ; ses noms du client et de l'ERP deviennent les noms courants des textes.</summary>
         public void Enregistrer()
         {
             Json.Ecrire(Fichier, this);
+            Appellations.Definir(Noms);
         }
 
         public Parametres Copie()

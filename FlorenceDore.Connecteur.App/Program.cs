@@ -10,6 +10,7 @@
  */
 using System;
 using System.Windows.Forms;
+using FlorenceDore.Connecteur.Config;
 
 namespace FlorenceDore.Connecteur.App
 {
@@ -31,7 +32,7 @@ namespace FlorenceDore.Connecteur.App
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => MessageBox.Show(
                 "Une erreur inattendue est survenue :\n\n" + e.Exception.Message + "\n\nL'application reste ouverte.",
-                "Florence Doré — Connecteur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Appellations.Texte("{Client} — Connecteur"), MessageBoxButtons.OK, MessageBoxIcon.Error);
 
             Application.Run(new MainForm());
         }

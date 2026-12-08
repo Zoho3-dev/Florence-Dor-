@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Outil de développement, non livré : environnement de démonstration, captures du guide d'utilisation et vérification
+       du guide. Il pilote l'interface en mémoire, sur un bureau Windows masqué ; il n'écrit jamais dans Sage. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Même plateforme que l'application (Objets Métiers = COM 32 bits) -->
+    <PlatformTarget>x86</PlatformTarget>
+    <RootNamespace>FlorenceDore.Connecteur.Outils.CapturesGuide</RootNamespace>
+    <AssemblyName>CapturesGuide</AssemblyName>
+    <!-- WFO1000 : sérialisation concepteur non pertinente (aucun Designer) -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Aucun paquet ajouté : ClosedXML vient du Core. -->
+    <ProjectReference Include="..\..\FlorenceDore.Connecteur.App\FlorenceDore.Connecteur.App.csproj" />
+    <ProjectReference Include="..\..\FlorenceDore.Connecteur.Core\FlorenceDore.Connecteur.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -332,7 +332,7 @@ Flowork rapproche ses clients grâce à CT_InformationLibre01 (ID Flowork) et se
 
 - **Quoi** : factures de vente **DO_Type 6** (facture) et **DO_Type 7** (facture comptabilisée), avoirs compris (DO_Provenance 1 ou 2), lues en **SQL lecture seule** (les Objets Métiers n'exposent pas DO_EStatut pour les ventes).
 - **Période** : toutes les factures dont la **date (DO_Date) est dans les 90 derniers jours** (paramètre `JoursExportFactures`, modifiable dans les Paramètres), **renvoyées en entier à chaque export**, qu'elles aient déjà été envoyées ou non (réunion du 01/12/2026) : Flowork reçoit toujours l'état à jour (statut de facture électronique, montant réglé, passage de 6 à 7). Dans la vue Exports, la période est un intervalle **Du / Au** (date de facture, bornes incluses), pré-rempli avec les 90 derniers jours ; on peut le modifier pour un export manuel ponctuel (l'export automatique utilise toujours les 90 derniers jours).
-- **Fichier** : `DossierSortie\FLORENCE_DORE_EXPORT_FACTURES_<aaaaMMjj_HHmmss>.xlsx` (copie dans `DossierHistorique\Retours`), même structure que l'aller : onglet `F_DOCENTETE` (32 colonnes, DO_Piece = n° de facture Sage, DO_EStatut, totaux, montant réglé…) et onglet `F_DOC_LIGNES VENTES` (13 colonnes). **Exactement les colonnes de l'import, sans colonne ajoutée** (décision du 01/12/2026 : `DO_DateEcheance` et `DL_PieceBL`, ajoutées au départ, ont été retirées ; le lien entre la facture Sage et le document Flowork se fait par `DO_Ref`). La colonne DO_Type porte 6 ou 7. L'échéance (plus proche échéance non réglée, F_DOCREGL) reste lue pour le détail de l'historique. Une colonne absente de la base (selon la version de Sage) est exportée vide.
+- **Fichier** : `DossierSortie\<PRÉFIXE>_EXPORT_FACTURES_<aaaaMMjj_HHmmss>.xlsx`, préfixe tiré du nom du client (`FLORENCE_DORE` par défaut, § 8) (copie dans `DossierHistorique\Retours`), même structure que l'aller : onglet `F_DOCENTETE` (32 colonnes, DO_Piece = n° de facture Sage, DO_EStatut, totaux, montant réglé…) et onglet `F_DOC_LIGNES VENTES` (13 colonnes). **Exactement les colonnes de l'import, sans colonne ajoutée** (décision du 01/12/2026 : `DO_DateEcheance` et `DL_PieceBL`, ajoutées au départ, ont été retirées ; le lien entre la facture Sage et le document Flowork se fait par `DO_Ref`). La colonne DO_Type porte 6 ou 7. L'échéance (plus proche échéance non réglée, F_DOCREGL) reste lue pour le détail de l'historique. Une colonne absente de la base (selon la version de Sage) est exportée vide.
 - **Formats** : une date vide de Sage (stockée au 01/01/1753, affichée 31/12/1752) est exportée **vide** (ex. DO_DebutPeriod / DO_FinPeriod) ; DO_Heure, stockée « 000HHMMSS » par Sage, est exportée « HH:mm:ss », comme dans le fichier retour de l'import (corrigé après le premier export réel du 30/11/2026, facture FA202611004).
 - **Plus d'incrémental** (jusqu'au 01/12/2026, une facture n'était renvoyée que si sa signature changeait) : `DossierHistorique\Etat\export_factures.json` ne garde plus que l'heure du dernier export (non effacé par « Vider l'historique »).
 - **Quand** : bouton **Générer l'export** (vue Exports), ou `FlorenceDore.Connecteur.exe --export-factures`. La console garde sa logique d'export automatique (`ExportToutesLesHeures` / `ExportHeure`), mais l'automatisation n'est plus réglée dans l'interface : la tâche planifiée et sa fréquence seront définies dans une étape ultérieure.
@@ -406,6 +406,11 @@ Les paramètres sont communs à la console et à l'interface, dans un fichier JS
 | IntervalleImportMinutes | Non | `15` | Fréquence prévue de l'import automatique (information ; plus affichée dans l'interface) |
 | ExportAutomatique / ExportToutesLesHeures / ExportHeure | — | `true` / `0` / `18:00` | Export automatique des factures par la console : toutes les N heures si ExportToutesLesHeures > 0, sinon une fois par jour à partir de ExportHeure. Plus réglés dans l'interface |
 | JoursExportFactures | Non | `90` | Période d'export des factures en jours (§ 6.1), de 1 à 3650 ; 0, absent ou hors limites = 90. Modifiable dans les Paramètres (valeur hors limites refusée à l'enregistrement) |
+| NomClient | Non | `Florence Doré` | Nom du client affiché (fenêtre, barre latérale, messages, guide) ; donne aussi le préfixe des noms de fichiers (`FLORENCE_DORE` : majuscules, sans accents, `_` entre les mots). Vide = Florence Doré |
+| NomErp | Non | `Flowork` | Nom de l'ERP, repris tel quel dans toutes les phrases (« fichier Flowork », « renvoyés à Flowork ») : à écrire sans article. Vide = Flowork |
+| InfoLibreIdErp | Non | `ID FLOWORK` | Information libre client Sage qui reçoit CT_InformationLibre01 (identifiant du client dans l'ERP) ; vide = ID FLOWORK |
+
+**Client et ERP** (carte du même nom dans les Paramètres, depuis le 08/12/2026) : les trois dernières clés ci-dessus. Les textes de l'interface, des messages du moteur et du guide citent ces noms par des repères remplacés à l'affichage (`Config/Appellations.cs`) : `{Client}`, `{CLIENT}`, `{de Client}` (« d'… » devant une voyelle), `{ERP}`, `{ID ERP}` et `{PREFIXE}`. Dans le code : `Appellations.Texte("Importez le fichier {ERP} …")`, avant tout `string.Format`. Les noms en vigueur sont ceux du dernier `parametres.json` lu ou enregistré ; l'interface se reconstruit à l'enregistrement. Les noms techniques (solution, exécutables, dossier `%ProgramData%\Altais\FlorenceDore`, variable `FLORENCEDORE_PARAMETRES`) ne changent pas.
 
 Le mot de passe est chiffré pour la machine : un fichier copié sur un autre poste demande de ressaisir le mot de passe (message « Mot de passe chiffré sur un autre poste… »).
 Dans les Paramètres, les champs de mot de passe ne sont jamais préremplis (le mot de passe n'est pas déchiffré dans l'interface) : « •••••••• (enregistré, inchangé si vide) » signale un mot de passe enregistré. Laissé vide, il est conservé ; une saisie le remplace.
@@ -421,7 +426,7 @@ Utiliser la **base de test** tant que la recette n'est pas validée.
 
 - Windows avec Sage 100c v12 et les Objets Métiers installés (serveur Sage de Florence Doré).
 - Runtime **.NET 10 Desktop, x86** (`windowsdesktop-runtime-10.x-win-x86`).
-- Informations libres créées **à l'identique** (intitulés fixés dans le code, `Config/IntitulesSage.cs`) : clients « ID FLOWORK », « Information Libre 02 », « 03 », « 04 » ; documents « Donneur Ordre 1 », « Donneur Ordre 2 », « Email Donneur Ordre », « DO Info libre 04 » ; statistique client « Famille client », sur la base de test et sur la base de production. Ces intitulés ne se règlent plus dans l'interface ni dans `parametres.json` (03/12/2026).
+- Informations libres créées **à l'identique** (intitulés fixés dans le code, `Config/IntitulesSage.cs`, sauf celle de l'identifiant : clé `InfoLibreIdErp`, carte **Client et ERP**) : clients « ID FLOWORK », « Information Libre 02 », « 03 », « 04 » ; documents « Donneur Ordre 1 », « Donneur Ordre 2 », « Email Donneur Ordre », « DO Info libre 04 » ; statistique client « Famille client », sur la base de test et sur la base de production. Ces intitulés ne se règlent plus dans l'interface ni dans `parametres.json` (03/12/2026), sauf « ID FLOWORK » (08/12/2026).
 - Dossiers d'échange créés et accessibles en écriture.
 
 ### 9.2 Compilation
@@ -449,6 +454,30 @@ FlorenceDore.Connecteur.exe --export-factures   export des factures 6 et 7 des 9
 | 1 | Erreur bloquante (ex. ouverture de Sage impossible) ou erreur inattendue (« ERREUR : … » sur la sortie d'erreur) : voir le journal |
 | 2 | Configuration invalide |
 
+Messages de la console (`FlorenceDore.Connecteur/Program.cs`) :
+
+| Message | Code |
+| --- | --- |
+| « --simulation et --export-factures ne se combinent pas : l'export dépose toujours un vrai fichier dans le dossier d'export. » (sortie d'erreur) | 2 |
+| « Paramètres illisibles (<fichier>) : … » (sortie d'erreur) | 2 |
+| « Paramètres à compléter dans <fichier> : … » (sortie d'erreur, liste des paramètres manquants) | 2 |
+| « Automatisation désactivée dans les paramètres : aucun import lancé. » (`AutomatisationDesactivee` à `true`, sans `--simulation`) | 0 |
+| « Aucun fichier à traiter : <chemin> » (le fichier d'entrée n'est pas dans le dossier d'entrée) ; l'export dû est quand même lancé | 0 |
+| Message de l'export des factures (nombre de factures, ou erreur) | 0 ou 1 |
+| « ERREUR : … » sans heure devant : erreur imprévue, le plus souvent dossier des journaux impossible à créer ou en lecture seule | 1 |
+
+- Le code 1 couvre aussi un export des factures en échec. Avec `--export-factures`, une lecture SQL non configurée
+  donne le code 1 ; sans option, l'export automatique n'est simplement pas lancé (`ExportFactures.EstDu`).
+- La console recopie chaque ligne du journal, précédée de l'heure. Une ligne « ERREUR : historique non enregistré : … »
+  ne change pas le code de sortie ; un export en échec écrit « ERREUR export des factures : … ».
+- **Export automatique** (sans option, hors simulation) : il n'est lancé que si `ExportAutomatique` est vrai,
+  l'automatisation active et la lecture SQL configurée. Il est dû toutes les `ExportToutesLesHeures` heures depuis le
+  dernier export, ou, si ce paramètre vaut 0, au premier passage de la console après `ExportHeure` (18:00) quand aucun
+  export n'a eu lieu depuis cette heure. Tout export réussi, manuel compris, compte : un export lancé de la vue Exports
+  après 18:00 tient lieu d'export du jour. Il porte sur les `JoursExportFactures` derniers jours, sans date de fin, et
+  apparaît dans l'historique avec la mention « automatique » ; `--export-factures` est enregistré comme un export
+  manuel (sans mention) et se lance même si `AutomatisationDesactivee` vaut `true`.
+
 **Automatisation** : dans le Planificateur de tâches Windows, créer une tâche qui lance `FlorenceDore.Connecteur.exe` toutes les `IntervalleImportMinutes` minutes, avec un compte qui a accès à Sage et aux dossiers d'échange, « exécuter même si l'utilisateur n'est pas connecté ». L'interface n'a pas besoin d'être ouverte ; les traitements automatiques apparaissent dans son historique (mention « automatique » sous le nom du fichier). **Réunion du 01/12/2026 : la tâche planifiée n'est pas mise en place pour l'instant** ; sa fréquence et son organisation seront définies dans une étape ultérieure, après validation du fonctionnement manuel. La carte Automatisation a été retirée des Paramètres ; pour suspendre la console, mettre `AutomatisationDesactivee` à `true` dans le fichier de paramètres.
 
 ### 9.4 Interface graphique
@@ -459,11 +488,12 @@ Fenêtre 1240 × 840 (minimum 1080 × 720) ; seule la couleur de marque (`Brand`
 
 | Zone | Contenu |
 | --- | --- |
-| Sidebar | Pastille « FLORENCE DORÉ — Connecteur Sage V12 », navigation **Imports / Exports / Paramètres**, version et logo Altaïs en bas |
-| En-tête | Titre de la vue suivi de la mention **« Altaïs – Tout pour la gestion »** (toutes les vues), sous-titre ; recherche dans l'historique (vue Imports) |
+| Sidebar | Pastille « FLORENCE DORÉ — Connecteur Sage V12 », navigation **Imports / Exports / Paramètres / Guide**, version et logo Altaïs en bas |
+| En-tête | Titre de la vue suivi de la mention **« Altaïs – Tout pour la gestion »** (toutes les vues), sous-titre ; à droite, lien « Aide sur cette page » (Imports, Exports, Paramètres : ouvre le chapitre du guide de la vue ; désactivé pendant un import) ou bouton « Version imprimable » (vue Guide) |
 | Imports | Cartes dans l'ordre imposé : **Import complet**, Familles clients, Comptes clients, Contacts, Lieux de livraison, Familles articles, Articles, Documents de vente (entêtes et lignes : bons de livraison type 3 et factures type 6). **Lancer l'import** ouvre le choix du fichier sur le dossier d'entrée. 2 lignes de 4 cartes, l'import complet sur fond violet clair. Puis « Exécutions récentes » : recherche (à côté de « Vider l'historique »), ouvrir le détail, exporter les lignes en CSV, supprimer, vider l'historique |
 | Détail d'exécution | Ouvert automatiquement à la fin d'un import : tuiles Lignes / Créées / Mises à jour / Erreurs (filtres), recherche, choix des colonnes (selon l'onglet ; pour l'import complet : onglet, clé, libellé), pagination (autant de lignes entières par page que la hauteur de la fenêtre en affiche, ex. 18 en plein écran 1080p ; recalculé si la fenêtre change de taille), export CSV, détail d'erreur ; colonnes manquantes / inconnues si les en-têtes sont rejetés. **Double-clic sur une ligne créée ou mise à jour** (hors simulation ; sur une ligne en erreur ou déjà importée, le premier clic ouvre déjà son détail) : l'ouvre dans Sage Gestion commerciale avec `GecoMaes.exe "<base .gcm>" -cmd="…"` — document de vente : `Document.Show(Type=BonLivraisonClient|FactureClient,Piece='…')` (type 3 ou 6) ; client, contact ou lieu de livraison : fiche du client, `Tiers.Show(Tiers='<CT_Num>')` ; article : `Article.Show(Article='<AR_Ref>')`. Familles : pas de double-clic (Sage ne publie aucune commande pour elles). Commandes tirées du manuel Sage « Programmes externes » (fonctions publiées de la Gestion commerciale). Seuls les codes faits de lettres, chiffres et `- _ . /` sont transmis. GecoMaes.exe est cherché dans Program Files\Sage ; Sage demande le mot de passe s'il n'est pas ouvert, le connecteur ne le transmet jamais — `Services/OuvertureSage.cs` |
 | Exports | Carte « Factures et factures comptabilisées » (types 6 et 7 ; icône dossier en haut à droite pour ouvrir le dossier d'export ; période exportée Du / Au pré-remplie avec les 90 derniers jours, date du dernier export affichée en information, **Générer l'export**) ; exécutions récentes des fichiers renvoyés (retours d'import et exports de factures) : ouvrir (Excel), redéposer dans le dossier d'export, supprimer |
+| Guide | Guide d'utilisation court et illustré, en 7 chapitres (`Guide/guide.md` et ses captures, incorporés à l'exécutable), affiché sans navigateur ni paquet : rendu WinForms dessiné à la main, thèmes clair et sombre. À gauche : recherche (accents ignorés, tous les mots demandés, mots trouvés surlignés ; Entrée ouvre le premier résultat, Échap ou la croix efface) et sommaire (chapitres, sections du chapitre ouvert, section lue mise en évidence). À droite : le chapitre (encadrés « En bref », « Bon à savoir », « Attention » ; liens internes ; captures ajustées à la largeur, encadrées, un clic les affiche à 100 % dans une fenêtre que ferme Échap), boutons Chapitre précédent / suivant, bouton flottant « Haut de page ». « Version imprimable » écrit `FlorenceDore-Guide.html` (autonome, images incluses, un chapitre par page imprimée) dans le dossier temporaire de Windows et l'ouvre dans le navigateur par défaut, avec un bouton Imprimer. La section lue et la recherche sont conservées en changeant de vue ou de thème. Guide absent ou image manquante : message à la place — `UI/Forms/MainForm.Guide.cs` |
 | Paramètres | Environnement (lecture seule) ; Connexion Sage + **Tester la connexion** ; Connexion SQL en lecture seule + **Tester la connexion SQL** ; dossiers d'échange (Parcourir…) ; règles d'import et d'export (nom du fichier Flowork, compte de vente par défaut, catégorie comptable de vente, correspondance des codes taxe, période d'export des factures) ; **Enregistrer les paramètres** ; thème ; À propos Altaïs |
 | Pied de page | Pastille d'état, texte de statut, barre de progression de l'import en cours |
 
@@ -490,6 +520,7 @@ Le thème choisi est mémorisé dans `ui-theme.txt` à côté de l'exécutable.
 FlorenceDore.Connecteur.sln
 ├── FlorenceDore.Connecteur.Core/        moteur (bibliothèque) : aucune dépendance à l'interface
 │   ├── Config/Parametres.cs             parametres.json, mot de passe chiffré, valeurs par défaut, contrôle
+│   ├── Config/Appellations.cs           noms du client et de l'ERP : repères {Client}, {ERP}… des textes, préfixe des fichiers
 │   ├── Sage/SageConnexion.cs            ouverture / fermeture des bases, test de connexion, contrôle des pays, élément de rang N
 │   ├── Excel/LigneExcel.cs              lecture d'une ligne (texte, entier, décimal, date) ; formats entier et date partagés avec les contrôles
 │   ├── Excel/FichierRetour.cs           colonnes STATUT / REMARQUE, date de mise à jour
@@ -508,6 +539,7 @@ FlorenceDore.Connecteur.sln
 │   ├── Commun/                          Journal, Json, DependanceAbsenteException
 │   └── lib/                             Interop.Objets100cLib.dll (à copier)
 ├── FlorenceDore.Connecteur/             console pour le Planificateur de tâches (Program.cs : --simulation, --export-factures, codes de sortie)
+├── Outils/CapturesGuide/                outil de développement, non livré : captures du guide, vérification, contrôles à l'écran
 └── FlorenceDore.Connecteur.App/         interface WinForms .NET 10 (UI codée à la main, sans Designer ; socle Plastem Import)
     ├── Program.cs                       Application.Run(new MainForm())
     ├── UI/Forms/MainForm.cs             coque : couleurs, AppView, sidebar, en-tête, pied de page, Navigate()
@@ -516,12 +548,19 @@ FlorenceDore.Connecteur.sln
     ├── UI/Forms/MainForm.Import.cs      orchestration d'un import (choix du fichier, moteur sur thread STA, progression, détail)
     ├── UI/Forms/MainForm.Export.cs      vue Exports : fichier de retour, export des factures, historique des fichiers renvoyés
     ├── UI/Forms/MainForm.Settings.cs    vue Paramètres : environnement, connexion, dossiers, règles d'import et d'export, thème, Altaïs
+    ├── UI/Forms/MainForm.Guide.cs       vue Guide : recherche, sommaire, page, « Aide sur cette page », version imprimable
+    ├── UI/PageGuide.cs                  rendu d'un chapitre du guide (titres, listes, encadrés, captures, liens), dessiné à la main
+    ├── UI/SommaireGuide.cs              sommaire et résultats de la recherche ; UI/FenetreImageGuide.cs : capture à 100 %
     ├── UI/*.cs                          composants Plastem : AppPalette, UiFonts, GraphicsHelper, Card, FlatButton, NavItem,
     │                                    ImportCardFactory, HistoryTable, HistoryRowBuilder, ErrorDetailForm…
     ├── UI/RunDrawer*.cs                 détail d'une exécution, en 4 fichiers partiels : RunDrawer (noyau : champs, fenêtre,
     │                                    filtres), .EnTete (titre, tuiles, recherche, colonnes, CSV), .Tableau (tableau paginé,
     │                                    souris), .Erreurs (fenêtre des erreurs, colonnes invalides)
-    ├── Models/                          ImportRecord, ImportRowResult (ImportKind par onglet), ImportError, ColumnValidationResult…
+    ├── Models/                          ImportRecord, ImportRowResult (ImportKind par onglet), ImportError, ColumnValidationResult…,
+    │                                    DocumentGuide (guide lu : chapitres, sections, blocs, anomalies)
+    ├── Guide/guide.md, Guide/images/    guide d'utilisation et ses captures (ressources incorporées à l'exécutable)
+    ├── Services/LecteurGuide.cs         lecture du Markdown restreint du guide, ancres, anomalies avec leur ligne
+    ├── Services/GuideImprimable.cs      version imprimable : HTML autonome, images en base64
     ├── Services/ImportHistoryStore.cs   adaptateur : historique du moteur → modèles de l'interface
     ├── Services/ExecuteurSage.cs        exécution du moteur sur un thread STA (Objets Métiers COM)
     └── Fichiers/, UI/Assets/            logo Altaïs, icône, excel.png
@@ -538,6 +577,9 @@ FlorenceDore.Connecteur.sln
 | Ajouter une carte d'import | `MainForm.Dashboard.cs` (`BuildImportsView`) et `Models/ImportKindResolver.cs` (libellé, glyphe) |
 | Changer les colonnes du détail d'un onglet | `UI/ImportRowColumns.cs` (`ForDisplay`) |
 | Changer l'affichage du détail d'une exécution | `UI/RunDrawer.Tableau.cs` (tableau, pagination), `RunDrawer.EnTete.cs` (tuiles, recherche, export CSV) |
+| Modifier un texte du guide d'utilisation | `App/Guide/guide.md`, puis recompiler et lancer `CapturesGuide.exe --verifier` (voir « Guide d'utilisation » ci-dessous) |
+| Refaire les captures du guide | `CapturesGuide.exe --captures`, puis recompiler et `--verifier` |
+| Changer le chapitre ouvert par « Aide sur cette page » | Constantes `AncreAide…` de `UI/Forms/MainForm.Guide.cs` |
 
 ### Ajouter un onglet (paliers suivants)
 
@@ -548,6 +590,68 @@ FlorenceDore.Connecteur.sln
 5. Dans l'interface : ajouter l'onglet à `ImportKind` / `ImportKindResolver`, ses colonnes dans `ImportRowColumns`, et sa carte (`CreerCarte(...)`) dans `MainForm.Dashboard.cs`.
 
 Un onglet dont les lignes vont ensemble (entête + lignes, comme les documents de vente) ne suit pas `IImportOnglet` : voir `TraitementClasseur.Documents.cs`.
+
+### Guide d'utilisation (vue Guide)
+
+**Fichiers.** Le texte est `FlorenceDore.Connecteur.App/Guide/guide.md` (UTF-8, fins de ligne CRLF) ; les captures sont
+`Guide/images/NN-vue-sujet.png` (NN = numéro du chapitre). Les deux sont incorporés à l'exécutable (`EmbeddedResource` du
+.csproj) : une modification n'apparaît dans l'application qu'après recompilation. Le préambule donne la version de
+l'application et la date de mise à jour du guide : à tenir à jour. Les liens « Aide sur cette page » visent les
+ancres `AncreAideImports`, `AncreAideExports` et `AncreAideParametres` de `MainForm.Guide.cs` : renommer l'une de ces
+sections oblige à changer la constante (`--verifier` le signale).
+
+**Règles d'écriture.** Vouvoiement ; gras réservé aux libellés de l'interface copiés mot pour mot ; messages entre
+« » ; rien d'inventé : tout ce que dit le guide se vérifie dans le code. Chaque chapitre commence par un encadré
+« En bref ». Données des exemples et des captures 100 % fictives (le dépôt est public). Le guide reste court
+(3 000 mots au plus, 6 à 8 captures, 6 étapes numérotées au plus par liste) et ne parle qu'à l'utilisateur : le catalogue des
+messages de rejet (§ 7), le fichier de paramètres (§ 8), la console, la tâche planifiée et l'installation (§ 9)
+restent dans ce document.
+
+**Markdown admis** (tout le reste est refusé par `LecteurGuide`, avec la ligne fautive) :
+
+- un paragraphe de préambule avant le premier titre ;
+- titres `# 3. Chapitre`, `## 3.2 Section` (numérotation suivie), `### Sous-section`, en texte simple ;
+- paragraphes (lignes consécutives réunies, une ligne vide les sépare) ;
+- listes `- élément` ou `1. étape` (numéros suivis à partir de 1), sous-puces `- ` en retrait de deux espaces ; une
+  phrase sépare deux listes numérotées ;
+- encadrés : première ligne `> **En bref**`, `> **Bon à savoir**` ou `> **Attention**`, puis `> texte` ou `> - élément` ;
+- images `![légende](images/nom.png)` seules sur leur ligne, suivies de la liste numérotée des légendes des pastilles ;
+- dans le texte : `**libellé**` et `[texte](#ancre)` ; ancre = titre en minuscules, sans accents, chaque suite de
+  caractères autres que lettres et chiffres remplacée par un tiret (`## 3.5 Règles d'import` → `#3-5-regles-d-import`) ;
+- noms du client et de l'ERP écrits en repères (`{Client}`, `{ERP}`…, voir § 8) : remplacés à l'affichage
+  et dans la version imprimable ; les ancres se calculent sur le texte écrit, repères compris (`Fichiers renvoyés à {ERP}` → `fichiers-renvoyes-a-erp`) ;
+- barre oblique inverse seulement devant une lettre ou un chiffre, dans un chemin (`%ProgramData%\Altais`) ;
+- interdits : tableaux, code, italique, HTML, liens externes, tabulations.
+
+**Modifier un texte.** Modifier `guide.md`, recompiler la solution, puis lancer
+`Outils\CapturesGuide\bin\Debug\net10.0-windows\CapturesGuide.exe --verifier`. Il doit finir par « Guide vérifié :
+aucun écart. ». Si un libellé ou un message change dans le code, le guide doit suivre : le contrôle du gras et
+l'inventaire le signalent.
+
+**Refaire les captures** : `CapturesGuide.exe --captures` (ou sans argument), puis recompiler et `--verifier`.
+Les captures montrent les noms de Florence Doré et Flowork ; pour d'autres noms (démonstration) :
+`CapturesGuide.exe --captures --client "Altaïs Démo" --erp "ERP métier" --id-erp "ID_ERP_Metier"`
+(mêmes options pour `--controler`), puis recompiler ; refaire ensuite les captures sans option pour revenir aux noms du client.
+
+- L'outil crée l'environnement de démonstration `C:\Echanges\Captures-Demo` : dossiers d'échange, historique et
+  classeurs fictifs, paramètres désignés par la variable `FLORENCEDORE_PARAMETRES` (le fichier réel de
+  `%ProgramData%` n'est jamais lu), bases Sage inexistantes, lecture SQL non configurée, aucun mot de passe.
+- Il se relance sur un bureau Windows masqué : rien ne s'affiche, souris et clavier restent libres. Le thème clair
+  est forcé dans le `ui-theme.txt` de l'outil ; celui de l'application n'est pas touché.
+- Il pilote l'interface sans rien lancer (aucun import, export, test de connexion ni ouverture de Sage) et produit
+  8 captures (au plus 1240 × 840, 96 ppp) avec pastilles numérotées, dans `Guide/images`.
+- Il écrit les légendes attendues dans `Outils/CapturesGuide/reperes.json` (la liste sous chaque image de `guide.md`
+  doit les reprendre mot pour mot) et une planche de contrôle `planche.html` à côté de l'outil.
+- Les vues photographiées, les pastilles et leurs légendes sont décrites dans `Captures/Scenario.cs` ; une capture
+  ajoutée s'y déclare, puis se cite dans le guide avec ses légendes.
+
+**Autres commandes de l'outil** (code de sortie 0 = réussi, 1 = échec avec message, 2 = commande inconnue) :
+
+| Commande | Effet |
+| --- | --- |
+| `--verifier` | Contrôle `guide.md` : syntaxe admise ; 7 chapitres avec « En bref », version et date ; images présentes, toutes citées, 96 ppp ; légendes identiques à `reperes.json` ; ancres et liens d'aide ; libellés en gras présents mot pour mot dans le code (App et Core) ; inventaire des textes de l'interface, informatif (les textes non décrits par le guide court sont listés en tête de `inventaire.md`, à côté de l'outil, sans faire échouer ; seule une règle de `Verification/Inventaire.cs` qui vise une section absente du guide est une erreur) ; aucune donnée personnelle ; guide incorporé identique au dépôt |
+| `--controler` | Vue Guide en thème clair et sombre, à 1080 × 720 et en plein écran : aide contextuelle des trois vues, recherche, Haut de page, agrandissement d'une capture, version imprimable (HTML produit sans ouvrir de navigateur). Copies d'écran dans `%TEMP%\CapturesGuide-controle`, planche `controle.html` à côté de l'outil |
+| `--nettoyer` | Supprime `C:\Echanges\Captures-Demo` (seulement s'il a été créé par l'outil) |
 
 ---
 

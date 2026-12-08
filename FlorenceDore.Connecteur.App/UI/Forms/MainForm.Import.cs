@@ -43,6 +43,8 @@ namespace FlorenceDore.Connecteur.App
             if (_navImports != null) _navImports.Enabled = enabled;
             if (_navExports != null) _navExports.Enabled = enabled;
             if (_navSettings != null) _navSettings.Enabled = enabled;
+            if (_navGuide != null) _navGuide.Enabled = enabled;
+            if (_lienAide != null) _lienAide.Enabled = enabled;
             if (_historySearchBox != null) _historySearchBox.Enabled = enabled;
         }
 

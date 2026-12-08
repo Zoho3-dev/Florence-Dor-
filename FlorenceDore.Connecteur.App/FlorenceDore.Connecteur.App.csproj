@@ -26,4 +26,10 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+  <ItemGroup>
+    <!-- Guide d'utilisation (vue Guide) : texte et captures incorporés à l'exécutable, lus par Services\LecteurGuide.
+         Les captures sont produites par Outils\CapturesGuide (voir DOCUMENTATION.md § 10). -->
+    <EmbeddedResource Include="Guide\guide.md" LogicalName="Guide/guide.md" />
+    <EmbeddedResource Include="Guide\images\*.png" LogicalName="Guide/images/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

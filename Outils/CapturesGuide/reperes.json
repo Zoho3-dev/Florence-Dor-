@@ -1,0 +1,63 @@
+{
+  "02-ecran-fenetre.png": [
+    "Barre latérale : changer de vue",
+    "Version de l'application",
+    "Titre et description de la vue affichée",
+    "Aide sur cette page : ouvre le chapitre du guide",
+    "Imports disponibles : une carte par import",
+    "Exécutions récentes : historique des traitements",
+    "Pied de page : état du connecteur"
+  ],
+  "03-imports-cartes.png": [
+    "Import complet : tous les onglets, dans l'ordre imposé",
+    "Ce que fait l'import",
+    "Fichier attendu (onglet lu, pour les autres cartes)",
+    "Dernier lancement : en vert s'il a réussi, en rouge sinon",
+    "Lancer l'import",
+    "Carte d'un seul onglet (ici Familles clients)"
+  ],
+  "04-detail-erreur-ligne.png": [
+    "Numéro de la ligne dans l'onglet du fichier",
+    "Raison du rejet",
+    "Fermer"
+  ],
+  "04-detail-vue-ensemble.png": [
+    "Type d'import, fichier et date de l'exécution",
+    "Compteurs par statut : un clic filtre la liste",
+    "Rechercher dans les lignes",
+    "Nombre de lignes affichées",
+    "Toutes les erreurs du traitement",
+    "Choisir les colonnes",
+    "Exporter les lignes retenues (CSV)",
+    "Statut de la ligne",
+    "Raison d'un rejet",
+    "Pages : lignes affichées, page choisie, flèches",
+    "Fermer le détail (ou touche Échap)"
+  ],
+  "05-exports-factures.png": [
+    "Ouvrir le dossier d'export",
+    "Début de la période (Du)",
+    "Fin de la période (au)",
+    "Date du dernier export",
+    "Période proposée par défaut",
+    "Générer l'export"
+  ],
+  "05-exports-fichiers-retour.png": [
+    "Fichier retour d'un import",
+    "Fichier de l'export des factures (manuel ou automatique)",
+    "Redéposer le fichier dans le dossier d'export",
+    "Supprimer de l'historique",
+    "Ouvrir le fichier dans Excel"
+  ],
+  "06-parametres-connexion-sage.png": [
+    "Base comptable (.mae)",
+    "Base commerciale (.gcm)",
+    "Utilisateur Sage",
+    "Mot de passe (chiffré sur ce poste)",
+    "Tester la connexion"
+  ],
+  "07-assistance-altais.png": [
+    "Centre d'aide Altaïs",
+    "Téléphone de l'assistance"
+  ]
+}

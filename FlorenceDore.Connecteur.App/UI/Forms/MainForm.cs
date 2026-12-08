@@ -4,10 +4,10 @@
  * Rôle : Coque principale de l'application — champs, constructeur et structure UI.
  * Responsabilité : Sidebar, en-tête, pied de page, navigation entre vues et assemblage
  *   initial de l'interface (BuildUI).
- * Utilité : Fenêtre racine hébergeant les vues Imports, Exports et Paramètres.
+ * Utilité : Fenêtre racine hébergeant les vues Imports, Exports, Paramètres et Guide.
  * Interactions : Délègue le tableau de bord à MainForm.Dashboard, les imports à
- *   MainForm.Import, les exports à MainForm.Export, les paramètres à MainForm.Settings
- *   et le thème à MainForm.Theme. Consomme les composants UI (NavItem, Card, FlatButton),
+ *   MainForm.Import, les exports à MainForm.Export, les paramètres à MainForm.Settings,
+ *   le guide d'utilisation et l'aide contextuelle à MainForm.Guide et le thème à MainForm.Theme. Consomme les composants UI (NavItem, Card, FlatButton),
  *   les paramètres du moteur (Parametres) et l'historique (ImportHistoryStore).
  * ---------------------------------------------------------------------------
  */
@@ -60,7 +60,7 @@ namespace FlorenceDore.Connecteur.App
         private Color AccentIcon;
         private Color SelectionBg;
 
-        private enum AppView { Imports, Exports, Settings }
+        private enum AppView { Imports, Exports, Settings, Guide }
 
         private AppView _view = AppView.Imports;
 
@@ -84,6 +84,7 @@ namespace FlorenceDore.Connecteur.App
         private NavItem _navImports;
         private NavItem _navExports;
         private NavItem _navSettings;
+        private NavItem _navGuide;
 
         private Label statusLabel;
         private Panel progressPanel;
@@ -96,8 +97,8 @@ namespace FlorenceDore.Connecteur.App
         private bool _isImporting;
         private readonly List<ImportRecord> _history = new List<ImportRecord>();
 
-        private const string ExcelFilter =
-            "Classeur Flowork (*.xlsx)|*.xlsx|Tous les fichiers (*.*)|*.*";
+        private static string ExcelFilter =>
+            Appellations.Texte("Classeur {ERP} (*.xlsx)|*.xlsx|Tous les fichiers (*.*)|*.*");
 
         /// <summary>Version de l'application (celle de l'assemblage) : barre latérale et Paramètres.</summary>
         private static readonly Version VersionApplication = typeof(MainForm).Assembly.GetName().Version;
@@ -180,6 +181,7 @@ namespace FlorenceDore.Connecteur.App
 
         /// <summary>
         /// Assemble la structure visuelle : sidebar, en-tête, pied de page et les trois vues (Imports, Exports, Paramètres).
+        /// La vue Guide n'est construite qu'à sa première ouverture (Navigate, MainForm.Guide).
         /// </summary>
         private void BuildUI()
         {
@@ -229,22 +231,25 @@ namespace FlorenceDore.Connecteur.App
             _navImports?.SetActive(view == AppView.Imports);
             _navExports?.SetActive(view == AppView.Exports);
             _navSettings?.SetActive(view == AppView.Settings);
+            _navGuide?.SetActive(view == AppView.Guide);
 
             if (_importsView != null) _importsView.Visible = view == AppView.Imports;
             if (_exportView != null) _exportView.Visible = view == AppView.Exports;
             if (_settingsView != null) _settingsView.Visible = view == AppView.Settings;
+            if (_guideView != null) _guideView.Visible = view == AppView.Guide;
+            AfficherCommandesGuideEnTete(view);
 
             switch (view)
             {
                 case AppView.Imports:
-                    SetHeader("Tableau de bord", "Importez le fichier Flowork dans Sage V12 et suivez les exécutions.");
+                    SetHeader("Tableau de bord", Appellations.Texte("Importez le fichier {ERP} dans Sage V12 et suivez les exécutions."));
                     ReloadHistoryFromDisk();
                     RefreshHistory();
                     _importsView?.BringToFront();
                     ScrollPanelToTop(_importsView);
                     break;
                 case AppView.Exports:
-                    SetHeader("Exports", "Fichiers de retour vers Flowork et export des factures (types 6 et 7).");
+                    SetHeader("Exports", Appellations.Texte("Fichiers de retour vers {ERP} et export des factures (types 6 et 7)."));
                     RefreshExportHistory();
                     _exportView?.BringToFront();
                     ScrollPanelToTop(_exportView);
@@ -253,6 +258,9 @@ namespace FlorenceDore.Connecteur.App
                     SetHeader("Paramètres", "Connexion Sage, dossiers d'échange, règles d'import et affichage.");
                     _settingsView?.BringToFront();
                     ScrollPanelToTop(_settingsView);
+                    break;
+                case AppView.Guide:
+                    AfficherVueGuide();
                     break;
             }
         }
@@ -333,7 +341,7 @@ namespace FlorenceDore.Connecteur.App
             logoPanel.Controls.Add(brandChip);
             Label logoTitle = new Label
             {
-                Text = "FLORENCE DORÉ",
+                Text = Appellations.Texte("{CLIENT}"),
                 Font = UiFonts.SemiBold(10F),
                 ForeColor = SidebarTextDim,
                 AutoSize = true,
@@ -366,6 +374,7 @@ namespace FlorenceDore.Connecteur.App
             _navImports = AddNavItem(nav, "", "Imports", AppView.Imports);
             _navExports = AddNavItem(nav, "", "Exports", AppView.Exports);
             _navSettings = AddNavItem(nav, "", "Paramètres", AppView.Settings);
+            _navGuide = AddNavItem(nav, "", "Guide", AppView.Guide);
 
             Label version = new Label
             {
@@ -487,7 +496,7 @@ namespace FlorenceDore.Connecteur.App
 
             _headerSubtitle = new Label
             {
-                Text = "Importez le fichier Flowork dans Sage V12 et suivez les exécutions.",
+                Text = Appellations.Texte("Importez le fichier {ERP} dans Sage V12 et suivez les exécutions."),
                 Font = new Font("Segoe UI", 9F),
                 ForeColor = TextMuted,
                 AutoSize = true,
@@ -497,6 +506,8 @@ namespace FlorenceDore.Connecteur.App
             header.Controls.Add(_headerSubtitle);
 
             // La recherche de l'historique est dans la vue Imports, à côté de « Vider l'historique » (03/12/2026).
+            // À droite : « Aide sur cette page » ou, dans la vue Guide, « Version imprimable » (MainForm.Guide).
+            AjouterCommandesGuideEnTete(header);
             return header;
         }
 
@@ -531,7 +542,7 @@ namespace FlorenceDore.Connecteur.App
 
             statusLabel = new Label
             {
-                Text = "Prêt — Connecteur Flowork → Sage V12",
+                Text = Appellations.Texte("Prêt — Connecteur {ERP} → Sage V12"),
                 ForeColor = TextMuted,
                 Font = new Font("Segoe UI", 8.5F),
                 Location = new Point(36, 10),

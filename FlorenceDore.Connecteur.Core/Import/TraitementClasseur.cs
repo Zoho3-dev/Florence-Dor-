@@ -58,7 +58,7 @@ namespace FlorenceDore.Connecteur.Import
             return new IImportOnglet[]
             {
                 new FamilleClientImport(IntitulesSage.StatistiqueFamilleClient),
-                new ClientImport(IntitulesSage.IdFlowork, IntitulesSage.ClientsLibres02A04, IntitulesSage.StatistiqueFamilleClient),
+                new ClientImport(p.Noms.IdErp, IntitulesSage.ClientsLibres02A04, IntitulesSage.StatistiqueFamilleClient),
                 new ContactImport(),
                 new LieuLivraisonImport(),
                 new FamilleArticleImport(),
