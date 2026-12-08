@@ -5,8 +5,10 @@
  * Responsabilité : Désigner le fichier de paramètres de démonstration avant tout accès aux paramètres, puis lancer
  *   la commande demandée.
  * Utilité : Refaire en une commande toutes les captures du guide d'utilisation et leur planche de contrôle ;
- *   vérifier le guide par rapport au code (--verifier) ; contrôler la vue Guide à l'écran (--controler).
- * Interactions : EnvironnementDemo, DonneesDemo, BureauMasque, Scenario, Planche, Verificateur, ControleEcran.
+ *   vérifier le guide par rapport au code (--verifier) ; contrôler la vue Guide à l'écran (--controler) ; écrire le
+ *   lot de classeurs fictifs des démonstrations (--lot).
+ * Interactions : EnvironnementDemo, DonneesDemo, BureauMasque, Scenario, Planche, Verificateur, ControleEcran,
+ *   LotDemo.
  * ---------------------------------------------------------------------------
  */
 using System;
