@@ -25,7 +25,12 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
         /// <summary>Envoi suivant : e-mail corrigé, un bon de livraison et une facture de plus.</summary>
         Correction,
         /// <summary>Envoi suivant avec des erreurs volontaires, dont un en-tête faux dans l'onglet des lieux.</summary>
-        AvecErreurs
+        AvecErreurs,
+        /// <summary>
+        /// Après l'envoi corrigé, pour une démonstration courte : un code postal, un e-mail et un prix faux, deux nouveaux
+        /// bons de livraison (l'un valide, l'autre au contact d'un autre client) et des lignes sans entête.
+        /// </summary>
+        QuelquesErreurs
     }
 
     /// <summary>
@@ -69,6 +74,8 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
         private static List<Dictionary<string, object>> Lignes(string onglet, VarianteClasseur variante)
         {
             bool erreurs = variante == VarianteClasseur.AvecErreurs;
+            // Erreurs communes aux deux variantes avec erreurs (code postal, prix) ; l'e-mail long vaut pour tout envoi non corrigé.
+            bool erreursSimples = erreurs || variante == VarianteClasseur.QuelquesErreurs;
             switch (onglet)
             {
                 case Onglets.FamillesClients:
@@ -86,7 +93,7 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                         Client("CDEMO0002", "MAISON EXEMPLE RÉCEPTIONS", "MAISON EXEMPLE", "3 avenue des Essais", "20000", "DÉMOVILLE", "ENTREPRISE", "02", "accueil.maison@example.com", null),
                         Client("CDEMO0003", "HÔTEL DU PONT IMAGINAIRE", "PONT IMAGINAIRE", "8 quai du Songe", "30000", "FICTIVILLE", "HOTELLERIE", "03", "reception.hotel@example.com", null),
                         Client("CDEMO0004", "ATELIER DÉMO ÉVÉNEMENTS", "ATELIER DÉMO", "5 impasse du Test", "40000", "MAQUETTEVILLE", "ENTREPRISE", "04", "bonjour.atelier@example.com", "CDEMO0001"),
-                        Client("CDEMO0005", "CAFÉ TEST ET CIE", "CAFÉ TEST", "21 place de l'Essai", erreurs ? "5000012345" : "50000", "DÉMOVILLE", "HOTELLERIE", "05", "cafe.test@example.com", null),
+                        Client("CDEMO0005", "CAFÉ TEST ET CIE", "CAFÉ TEST", "21 place de l'Essai", erreursSimples ? "5000012345" : "50000", "DÉMOVILLE", "HOTELLERIE", "05", "cafe.test@example.com", null),
                         Client("CDEMO0006", erreurs ? "" : "MAIRIE DE NULLE-PART", "NULLE-PART", "1 place de la Mairie", "60000", "NULLE-PART", "PUBLIC", "06", "evenements.mairie@example.com", null)
                     };
 
@@ -97,8 +104,9 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                         Contact("CDEMO0001", "EXEMPLE", "Camille", 1, "Responsable des achats", "01", "camille.exemple@example.com", 1),
                         Contact("CDEMO0001", "ESSAI", "Dominique", 2, "Comptable", "02", "dominique.essai@example.com", 2),
                         Contact("CDEMO0002", "MODÈLE", "Alex", 1, "Gérant", "03", "alex.modele@example.com", 1),
-                        Contact("CDEMO0003", "FICTIF", "Claude", 3, "Chargé des réservations", "04",
-                            variante == VarianteClasseur.Correction ? "claude.fictif@example.com" : emailLong, 3),
+                        // Service et type de contact 1 ou 2 seulement : une base de démonstration peut n'en avoir que deux.
+                        Contact("CDEMO0003", "FICTIF", "Claude", 1, "Chargé des réservations", "04",
+                            variante == VarianteClasseur.Correction ? "claude.fictif@example.com" : emailLong, 1),
                         Contact("CDEMO0004", "DÉMO", "Sacha", 1, "Directrice", "05", "sacha.demo@example.com", 1),
                         Contact("CDEMO0005", "TEST", "Morgan", erreurs ? 9 : 2, "Assistant de gestion", "06", "morgan.test@example.com", 2)
                     };
@@ -132,8 +140,9 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                                 ? "Buffet exemple prestige avec assortiment de pièces salées et sucrées, par personne"
                                 : "Buffet exemple prestige (par personne)", "BUFFETS", 27.50m, "Sample buffet, prestige", "V20", 20m),
                         Article("DEMO-COCK-10", "Cocktail fictif 10 pièces", "BUFFETS", 15.00m, "Fictional cocktail, 10 pieces", "V20", 20m),
-                        Article("DEMO-JUS-1L", "Jus de fruits démo 1 L", "BOISSONS", 4.20m, "Demo fruit juice, 1 L", "V10", 10m),
-                        Article("DEMO-EAU-50", "Eau minérale exemple 50 cl", "BOISSONS", erreurs ? (object)"un euro dix" : 1.10m, "Sample mineral water, 50 cl", "V10", 10m)
+                        // Tous les articles à 20 % (V20) : seule correspondance de code taxe sûre sur une base de démonstration.
+                        Article("DEMO-JUS-1L", "Jus de fruits démo 1 L", "BOISSONS", 4.20m, "Demo fruit juice, 1 L", "V20", 20m),
+                        Article("DEMO-EAU-50", "Eau minérale exemple 50 cl", "BOISSONS", erreursSimples ? (object)"un euro dix" : 1.10m, "Sample mineral water, 50 cl", "V20", 20m)
                     };
 
                 default:
@@ -185,20 +194,31 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
 
         private static List<DocFictif> Documents(VarianteClasseur variante)
         {
+            // Démonstration courte : seulement deux nouveaux bons (les précédents sont déjà dans Sage).
+            if (variante == VarianteClasseur.QuelquesErreurs)
+                return new List<DocFictif>
+                {
+                    new DocFictif { Piece = "BLDEMO0005", Type = 3, Tiers = "CDEMO0001", Jours = 1, Contact = "EXEMPLE Camille", Email = "camille.exemple@example.com",
+                        Evenement = "Salon exemple, jour 2", Lignes = new[] { ("DEMO-PLAT-24", 10m, 46.00m), ("DEMO-JUS-1L", 10m, 4.20m) } },
+                    // Erreur volontaire, vue en import réel seulement : « ESSAI Dominique » est un contact de CDEMO0001.
+                    new DocFictif { Piece = "BLDEMO0006", Type = 3, Tiers = "CDEMO0002", Jours = 1, Contact = "ESSAI Dominique", Email = "dominique.essai@example.com",
+                        Evenement = "Cocktail d'essai", Lignes = new[] { ("DEMO-BUF-CLASS", 30m, 18.90m) } }
+                };
+
             var docs = new List<DocFictif>
             {
-                new DocFictif { Piece = "BLDEMO0001", Type = 3, Tiers = "CDEMO0001", Jours = 12, Contact = "Camille EXEMPLE", Email = "camille.exemple@example.com",
+                new DocFictif { Piece = "BLDEMO0001", Type = 3, Tiers = "CDEMO0001", Jours = 12, Contact = "EXEMPLE Camille", Email = "camille.exemple@example.com",
                     Evenement = "Salon exemple 2026", Lignes = new[] { ("DEMO-PLAT-12", 20m, 24.50m), ("DEMO-JUS-1L", 10m, 4.20m) } },
-                new DocFictif { Piece = "BLDEMO0002", Type = 3, Tiers = "CDEMO0002", Jours = 11, Contact = "Alex MODÈLE", Email = "alex.modele@example.com",
+                new DocFictif { Piece = "BLDEMO0002", Type = 3, Tiers = "CDEMO0002", Jours = 11, Contact = "MODÈLE Alex", Email = "alex.modele@example.com",
                     Evenement = "Réception d'essai", Lignes = new[] { ("DEMO-BUF-CLASS", 40m, 18.90m), ("DEMO-EAU-50", 40m, 1.10m) } },
-                new DocFictif { Piece = "BLDEMO0003", Type = 3, Tiers = "CDEMO0003", Jours = 10, Contact = "Claude FICTIF", Email = "claude.fictif@example.com",
+                new DocFictif { Piece = "BLDEMO0003", Type = 3, Tiers = "CDEMO0003", Jours = 10, Contact = "FICTIF Claude", Email = "claude.fictif@example.com",
                     Evenement = "Séminaire fictif", Lignes = new[] { ("DEMO-COCK-10", 15m, 15.00m), ("DEMO-PLAT-24", 6m, 46.00m), ("DEMO-JUS-1L", 12m, 4.20m) } }
             };
             if (variante == VarianteClasseur.PremierEnvoi) return docs;
 
-            docs.Add(new DocFictif { Piece = "BLDEMO0004", Type = 3, Tiers = "CDEMO0004", Jours = 3, Contact = "Sacha DÉMO", Email = "sacha.demo@example.com",
+            docs.Add(new DocFictif { Piece = "BLDEMO0004", Type = 3, Tiers = "CDEMO0004", Jours = 3, Contact = "DÉMO Sacha", Email = "sacha.demo@example.com",
                 Evenement = "Atelier démonstration", Lignes = new[] { ("DEMO-BUF-PREST", 25m, 27.50m), ("DEMO-EAU-50", 25m, 1.10m) } });
-            docs.Add(new DocFictif { Piece = "FADEMO0001", Type = 6, Tiers = "CDEMO0005", Jours = 3, Contact = "Morgan TEST", Email = "morgan.test@example.com",
+            docs.Add(new DocFictif { Piece = "FADEMO0001", Type = 6, Tiers = "CDEMO0005", Jours = 3, Contact = "TEST Morgan", Email = "morgan.test@example.com",
                 Evenement = "Petit-déjeuner exemple", Lignes = new[] { ("DEMO-PLAT-12", 4m, 24.50m), ("DEMO-JUS-1L", 6m, 4.20m) } });
             return docs;
         }
@@ -227,7 +247,7 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                 foreach (var (reference, qte, prix) in d.Lignes)
                     lignes.Add(LigneDoc(d.Type, d.Tiers, d.Piece, reference, qte, prix));
             // Erreur volontaire : une ligne dont la pièce n'a pas d'entête.
-            if (variante == VarianteClasseur.AvecErreurs)
+            if (variante == VarianteClasseur.AvecErreurs || variante == VarianteClasseur.QuelquesErreurs)
                 lignes.Add(LigneDoc(3, "CDEMO0002", "BLDEMO0009", "DEMO-PLAT-24", 2m, 46.00m));
             return lignes;
         }
@@ -236,7 +256,7 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
         {
             return L("DO_Domaine", 0, "DO_Type", type, "CT_Num", tiers, "DO_Piece", piece, "AR_Ref", reference,
                      "DL_Design", Designation(reference), "DL_Qte", qte, "DL_Remise01REM_Valeur", 0m, "DL_Remise01REM_Type", 0,
-                     "DL_PrixUnitaire", prix, "DL_Taxe1", reference.StartsWith("DEMO-JUS") || reference.StartsWith("DEMO-EAU") ? 10m : 20m,
+                     "DL_PrixUnitaire", prix, "DL_Taxe1", 20m,
                      "DL_TypeTaux1", 0, "DL_TypeTaxe1", 0);
         }
 

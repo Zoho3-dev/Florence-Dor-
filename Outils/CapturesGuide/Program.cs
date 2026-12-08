@@ -23,7 +23,7 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
     ///   --verifier             : contrôle le guide (syntaxe, images, légendes, ancres, gras, inventaire) ;
     ///   --controler            : contrôle la vue Guide à l'écran (thèmes clair et sombre, deux tailles) ;
     ///   --nettoyer             : supprime l'environnement de démonstration ;
-    ///   --lot « dossier »      : écrit le lot de démonstration (trois envois du classeur fictif) dans un dossier
+    ///   --lot « dossier »      : écrit le lot de démonstration (quatre envois du classeur fictif) dans un dossier
     ///                            vide, sans toucher à l'environnement de démonstration ; options des noms admises ;
     ///   --aide                 : rappelle ces commandes.
     /// Code de sortie : 0 = réussi, 1 = échec (message en français), 2 = commande inconnue.
@@ -133,8 +133,8 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
             Console.WriteLine("                          écran : sommaire, recherche, aide contextuelle, agrandissement, version imprimable");
             Console.WriteLine("                          (copies d'écran et controle.html à côté de l'outil)");
             Console.WriteLine("  --nettoyer              supprime l'environnement de démonstration");
-            Console.WriteLine("  --lot \"dossier\"         écrit le lot de démonstration (premier envoi, envoi corrigé, envoi avec erreurs)");
-            Console.WriteLine("                          dans un dossier vide, sans toucher à l'environnement de démonstration");
+            Console.WriteLine("  --lot \"dossier\"         écrit le lot de démonstration (premier envoi, envoi corrigé, envoi avec erreurs,");
+            Console.WriteLine("                          quelques erreurs) dans un dossier vide, sans toucher à l'environnement de démonstration");
             Console.WriteLine("  Options de --captures, --controler et --lot : --client \"Nom\" --erp \"Nom\" --id-erp \"Information libre\"");
             Console.WriteLine("                          (noms affichés ; Florence Doré, Flowork et ID FLOWORK par défaut)");
         }

@@ -1,11 +1,11 @@
 /*
  * ---------------------------------------------------------------------------
  * Fichier : Demo/LotDemo.cs
- * Rôle : Lot de démonstration (vidéo, présentation) : les trois envois du classeur fictif, prêts à importer.
+ * Rôle : Lot de démonstration (vidéo, présentation) : les envois du classeur fictif, prêts à importer.
  * Responsabilité : Écrire chaque envoi dans son dossier, sous le nom de classeur attendu par le connecteur (préfixe
  *   tiré du nom du client), sans toucher à l'environnement de démonstration des captures ni aux paramètres réels.
  * Utilité : Montrer le circuit complet sur une base Sage de démonstration avec des données 100 % fictives : import
- *   avec un rejet, renvoi corrigé, puis contrôles en direct sur un envoi plein d'erreurs.
+ *   avec un rejet, renvoi corrigé, puis contrôles en direct sur un envoi plein d'erreurs ou sur quelques erreurs.
  * Interactions : ClasseurFictif (données et colonnes du moteur), EnvironnementDemo.OptionsNoms (noms affichés).
  * ---------------------------------------------------------------------------
  */
@@ -23,7 +23,9 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
         {
             ("1 - Premier envoi", VarianteClasseur.PremierEnvoi),
             ("2 - Envoi corrigé", VarianteClasseur.Correction),
-            ("3 - Envoi avec erreurs", VarianteClasseur.AvecErreurs)
+            ("3 - Envoi avec erreurs", VarianteClasseur.AvecErreurs),
+            // Indépendant du 3 : à passer après l'envoi corrigé, pour montrer quelques rejets en peu de temps.
+            ("4 - Quelques erreurs", VarianteClasseur.QuelquesErreurs)
         };
 
         /// <summary>Écrit le lot dans un dossier vide (créé au besoin) ; noms du client et de l'ERP des options.</summary>
