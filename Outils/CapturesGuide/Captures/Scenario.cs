@@ -310,18 +310,24 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
             Panel ligneAuto = LigneParFichier(liste, ImportHistoryStore.Get(_ids.Automatique));
             Panel ligneExport = LigneParFichier(liste, ImportHistoryStore.Get(_ids.ExportFactures));
             Panel premiere = liste.Controls.OfType<Panel>().First();
-            if (!(premiere.Controls[4] is Panel))
+            if (!(premiere.Controls[LigneExcel] is Panel))
                 throw new EchecOutil("05-exports-fichiers-retour : icône Excel absente (UI\\Assets\\excel.png).");
             var p3 = new Prise(_f).Cadre(Pilote.Zone(section, _f), 12);
-            p3.Repere("Fichier retour d'un import", p3.ApresTexte(ligneAuto.Controls[5]));
-            p3.Repere("Fichier de l'export des factures (manuel ou automatique)", p3.ApresTexte(ligneExport.Controls[6]));
-            p3.Repere("Redéposer le fichier dans le dossier d'export", Prise.Coin(p3.Zone(premiere.Controls[2])));
-            p3.Repere("Supprimer de l'historique", Prise.Coin(p3.Zone(premiere.Controls[3])));
-            p3.Repere("Ouvrir le fichier dans Excel", Prise.Coin(p3.Zone(premiere.Controls[4])));
+            p3.Repere("Fichier retour d'un import", p3.ApresTexte(ligneAuto.Controls[LigneNom]));
+            p3.Repere("Fichier de l'export des factures (manuel ou automatique)", p3.ApresTexte(ligneExport.Controls[LigneFichier]));
+            p3.Repere("Supprimer de l'historique", Prise.Coin(p3.Zone(premiere.Controls[LigneSupprimer])));
+            p3.Repere("Ouvrir le fichier dans Excel", Prise.Coin(p3.Zone(premiere.Controls[LigneExcel])));
             Garder(p3.Prendre("05-exports-fichiers-retour.png", Appellations.Texte("Vue Exports, « Exécutions récentes » : fichiers renvoyés à {ERP} (démonstration).")));
 
             vue.AutoScrollPosition = Point.Empty;
         }
+
+        // Contrôles d'une ligne de la vue Exports, dans l'ordre d'ajout de HistoryRowBuilder.Create (pas de colonne
+        // d'action dans cette vue) : 0 icône, 1 statut, 2 supprimer, 3 Excel, 4 nom, 5 fichier.
+        private const int LigneSupprimer = 2;
+        private const int LigneExcel = 3;
+        private const int LigneNom = 4;
+        private const int LigneFichier = 5;
 
         /// <summary>Ligne de l'historique des exports dont le fichier affiché est celui du traitement.</summary>
         private static Panel LigneParFichier(FlowLayoutPanel liste, EntreeHistorique entree)
@@ -330,7 +336,7 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                 throw new EchecOutil("Traitement de démonstration absent de l'historique.");
             string nom = Path.GetFileName(string.IsNullOrEmpty(entree.FichierRetourSortie) ? entree.FichierRetour : entree.FichierRetourSortie);
             List<Panel> lignes = liste.Controls.OfType<Panel>()
-                .Where(l => l.Controls.Count > 6 && l.Controls[6].Text.StartsWith(nom, StringComparison.Ordinal))
+                .Where(l => l.Controls.Count > LigneFichier && l.Controls[LigneFichier].Text.StartsWith(nom, StringComparison.Ordinal))
                 .ToList();
             if (lignes.Count != 1)
                 throw new EchecOutil("Fichier retour introuvable ou en double dans la vue Exports : " + nom + ".");

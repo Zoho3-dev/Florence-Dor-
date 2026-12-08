@@ -230,12 +230,10 @@ La liste **Exécutions récentes** de la vue **Exports** montre les fichiers dé
 
 1. Fichier retour d'un import
 2. Fichier de l'export des factures (manuel ou automatique)
-3. Redéposer le fichier dans le dossier d'export
-4. Supprimer de l'historique
-5. Ouvrir le fichier dans Excel
+3. Supprimer de l'historique
+4. Ouvrir le fichier dans Excel
 
-- Pour ouvrir un fichier, cliquez sur l'icône de la colonne **EXCEL**. La copie archivée s'ouvre, même si {ERP} a déjà récupéré le fichier.
-- Pour redéposer un fichier, par exemple si {ERP} doit le relire, cliquez sur l'icône de la colonne **DÉPOSER**, puis sur Oui.
+Pour ouvrir un fichier, cliquez sur l'icône de la colonne **EXCEL**. La copie archivée s'ouvre, même si {ERP} a déjà récupéré le fichier.
 
 # 6. Paramètres
 

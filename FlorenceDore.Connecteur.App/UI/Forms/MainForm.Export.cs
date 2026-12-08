@@ -4,8 +4,8 @@
  * Rôle : Vue « Exports » de la fenêtre principale (Sage → Flowork).
  * Responsabilité : Carte de l'export des factures 6 et 7 (lancement manuel, période Du / Au, dernier export,
  *   icône d'ouverture du dossier d'export) et historique des fichiers
- *   renvoyés à Flowork, retours d'import et exports de factures (ouvrir, redéposer dans le dossier d'export, supprimer).
- * Utilité : Suivre ce qui est renvoyé à Flowork et redéposer un retour si besoin.
+ *   renvoyés à Flowork, retours d'import et exports de factures (ouvrir dans Excel, supprimer de l'historique).
+ * Utilité : Suivre ce qui est renvoyé à Flowork.
  * Interactions : ImportHistoryStore (traitements du moteur), HistoryRowBuilder, Card, FlatButton, DateField,
  *   GraphicsHelper ; champs de saisie réutilisés par MainForm.Settings.
  * ---------------------------------------------------------------------------
@@ -520,7 +520,7 @@ namespace FlorenceDore.Connecteur.App
       HistoryRowTheme rowTheme = CreateHistoryRowTheme();
       _exportTable = new HistoryTable(rowTheme, HistoryRowBuilder.BuildTableHeader(
         rowTheme,
-        actionHeader: "DÉPOSER",
+        avecAction: false,
         primaryHeader: "EXPORT",
         trailingHeader: "EXCEL"));
       Card listCard = _exportTable.Card;
@@ -554,10 +554,8 @@ namespace FlorenceDore.Connecteur.App
       HistoryRowActions actions = new HistoryRowActions
       {
         OpenDetail = OpenRetour,
-        Export = RedeposerRetour,
         Delete = DeleteHistoryRecord,
         OpenDetailOnRowClick = false,
-        ActionGlyph = "\uE898", // Upload (flèche vers une barre) : redéposer le fichier
         TrailingImage = GetExportAssetIcon("excel.png", ref _exportExcelIcon)
       };
 
@@ -591,41 +589,6 @@ namespace FlorenceDore.Connecteur.App
       try
       {
         Process.Start(new ProcessStartInfo(chemin) { UseShellExecute = true });
-      }
-      catch (Exception ex)
-      {
-        MessageBox.Show(this, ex.Message, "Fichier retour", MessageBoxButtons.OK, MessageBoxIcon.Error);
-      }
-    }
-
-    /// <summary>Recopie le fichier retour archivé dans le dossier d'export, pour que Flowork le récupère à nouveau.</summary>
-    private void RedeposerRetour(ImportRecord rec)
-    {
-      EntreeHistorique entree = ImportHistoryStore.Get(rec.Id);
-      string source = entree?.FichierRetour;
-      if (string.IsNullOrEmpty(source) || !File.Exists(source))
-      {
-        MessageBox.Show(this, "Fichier introuvable.", "Fichier retour", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        return;
-      }
-
-      string cible = Path.Combine(_parametres.DossierSortie ?? "", Path.GetFileName(source));
-      DialogResult confirm = MessageBox.Show(
-        this,
-        $"Redéposer ce fichier retour dans le dossier d'export ?\n\n{Path.GetFileName(source)}\n→ {_parametres.DossierSortie}" +
-        (File.Exists(cible) ? "\n\nUn fichier du même nom s'y trouve déjà et sera remplacé." : ""),
-        "Redéposer dans le dossier d'export",
-        MessageBoxButtons.YesNo,
-        MessageBoxIcon.Question,
-        MessageBoxDefaultButton.Button2);
-      if (confirm != DialogResult.Yes)
-        return;
-
-      try
-      {
-        Directory.CreateDirectory(_parametres.DossierSortie);
-        File.Copy(source, cible, true);
-        statusLabel.Text = $"Fichier retour redéposé : {Path.GetFileName(cible)}";
       }
       catch (Exception ex)
       {

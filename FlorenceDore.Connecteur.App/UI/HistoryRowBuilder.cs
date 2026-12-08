@@ -55,11 +55,11 @@ namespace FlorenceDore.Connecteur.App.UI
     internal sealed class HistoryRowActions
     {
       public Action<ImportRecord> OpenDetail { get; init; }
-      public Action<ImportRecord> Export { get; init; }
-      public Action<ImportRecord> Delete { get; init; }
 
-      /// <summary>Glyphe Segoe MDL2 de l'action secondaire (défaut : téléchargement).</summary>
-      public string ActionGlyph { get; init; } = "\uE896";
+      /// <summary>Colonne d'action : export CSV des lignes ; null = pas de colonne d'action (vue Exports).</summary>
+      public Action<ImportRecord> Export { get; init; }
+
+      public Action<ImportRecord> Delete { get; init; }
 
       /// <summary>Image en dernière colonne (ex. excel.png) — remplace le chevron ; clic = OpenDetail.</summary>
       public Image TrailingImage { get; init; }
@@ -86,10 +86,11 @@ namespace FlorenceDore.Connecteur.App.UI
         /// Construit la barre d'en-tête du tableau avec les libellés de colonnes.
         /// </summary>
         /// <param name="theme">Palette de couleurs du thème actif.</param>
+        /// <param name="avecAction">Colonne d'action (export CSV des lignes) ; false pour la vue Exports.</param>
         /// <returns>Panneau d'en-tête ancré en haut.</returns>
         public static Panel BuildTableHeader(
           HistoryRowTheme theme,
-          string actionHeader = null,
+          bool avecAction = true,
           string primaryHeader = null,
           string trailingHeader = null)
         {
@@ -103,8 +104,8 @@ namespace FlorenceDore.Connecteur.App.UI
             string[] labels = (string[])HistoryTableLayout.Headers.Clone();
             if (!string.IsNullOrWhiteSpace(primaryHeader))
                 labels[0] = primaryHeader;
-            if (!string.IsNullOrWhiteSpace(actionHeader))
-                labels[HistoryTableLayout.ColonneAction] = actionHeader;
+            if (!avecAction)
+                labels[HistoryTableLayout.ColonneAction] = "";
             if (trailingHeader != null)
                 labels[HistoryTableLayout.ColonneFin] = trailingHeader;
 
@@ -113,7 +114,7 @@ namespace FlorenceDore.Connecteur.App.UI
                 using Pen pen = new Pen(border, 1);
                 e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
 
-                int[] columnWidths = HistoryTableLayout.ComputeColumnWidths(header.Width);
+                int[] columnWidths = HistoryTableLayout.ComputeColumnWidths(header.Width, avecAction);
                 int x = HistoryTableLayout.PadLeft;
                 using Font font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
                 using SolidBrush brush = new SolidBrush(theme.TextMuted);
@@ -190,8 +191,13 @@ namespace FlorenceDore.Connecteur.App.UI
                 WireHover(badge);
             row.Controls.Add(badge);
 
-            Panel exportBtn = CreateActionButton(actions.ActionGlyph, theme, () => actions.Export(rec));
-            row.Controls.Add(exportBtn);
+            // Colonne d'action (export CSV des lignes, glyphe téléchargement) : absente si aucune action n'est fournie.
+            Panel exportBtn = null;
+            if (actions.Export != null)
+            {
+                exportBtn = CreateActionButton("\uE896", theme, () => actions.Export(rec));
+                row.Controls.Add(exportBtn);
+            }
 
             Panel deleteBtn = CreateActionButton("\uE74D", theme, () => actions.Delete(rec), theme.Red, Color.White);
             row.Controls.Add(deleteBtn);
@@ -358,7 +364,7 @@ namespace FlorenceDore.Connecteur.App.UI
         private static void LayoutRow(Panel row, Panel icon, Label name, Label file, Label dateRel, Label dateAbs,
             Label lignes, Label creations, Label maj, Label erreurs, Panel badge, Panel exportBtn, Panel deleteBtn, Control trailing)
         {
-            int[] columnWidths = HistoryTableLayout.ComputeColumnWidths(row.Width);
+            int[] columnWidths = HistoryTableLayout.ComputeColumnWidths(row.Width, exportBtn != null);
             int x = HistoryTableLayout.PadLeft;
 
             icon.SetBounds(x + 4, 14, 32, 32);
@@ -384,7 +390,7 @@ namespace FlorenceDore.Connecteur.App.UI
             badge.SetBounds(x + 4, 18, badgeW, 24);
             x += columnWidths[6];
 
-            exportBtn.SetBounds(x + Math.Max(0, (columnWidths[7] - 32) / 2), 14, 32, 32);
+            exportBtn?.SetBounds(x + Math.Max(0, (columnWidths[7] - 32) / 2), 14, 32, 32);
             x += columnWidths[7];
             deleteBtn.SetBounds(x + Math.Max(0, (columnWidths[8] - 32) / 2), 14, 32, 32);
             x += columnWidths[8];

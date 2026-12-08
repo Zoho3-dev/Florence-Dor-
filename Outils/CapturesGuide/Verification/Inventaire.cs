@@ -114,7 +114,7 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
             (@"MainForm\.Dashboard", "Vider l'historique|déjà vide|Supprimer les|irréversible|vidé qu'en partie", "§ 4.1 et § 7.1 (vider l'historique)"),
             (@"MainForm\.Dashboard", "Impossible de modifier|Traitement en cours", "§ 2.1 et § 7.1"),
             (@"MainForm\.Dashboard", ".", "§ 4.1 (exécutions récentes)"),
-            (@"MainForm\.Export", "Fichier introuvable|Fichier retour$|Redéposer|redéposé|même nom|Dossier introuvable|^Dossier$|Ouvrir le dossier|Exécutions récentes|Fichiers renvoyés|DÉPOSER|EXPORT|EXCEL|Aucun fichier retour|automatique", "§ 5.2 (fichiers retour) et § 7.1"),
+            (@"MainForm\.Export", "Fichier introuvable|Fichier retour$|Dossier introuvable|^Dossier$|Ouvrir le dossier|Exécutions récentes|Fichiers renvoyés|EXPORT|EXCEL|Aucun fichier retour|automatique", "§ 5.2 (fichiers retour) et § 7.1"),
             (@"MainForm\.Export", ".", "§ 5.1 (export des factures) et § 7.1"),
             (@"MainForm\.Import", ".", "§ 3.1 à 3.3, § 2.2 et § 7.1"),
             (@"MainForm\.Settings", "^(Thème d'affichage|Clair|Sombre|Système|Interface claire|Interface sombre|Suit le thème)", "§ 6.1 (carte Thème d'affichage)"),
