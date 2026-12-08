@@ -23,6 +23,8 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
     ///   --verifier             : contrôle le guide (syntaxe, images, légendes, ancres, gras, inventaire) ;
     ///   --controler            : contrôle la vue Guide à l'écran (thèmes clair et sombre, deux tailles) ;
     ///   --nettoyer             : supprime l'environnement de démonstration ;
+    ///   --lot « dossier »      : écrit le lot de démonstration (trois envois du classeur fictif) dans un dossier
+    ///                            vide, sans toucher à l'environnement de démonstration ; options des noms admises ;
     ///   --aide                 : rappelle ces commandes.
     /// Code de sortie : 0 = réussi, 1 = échec (message en français), 2 = commande inconnue.
     /// </summary>
@@ -49,7 +51,8 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                 commande = "--captures"; // options seules : captures
             try
             {
-                if (!LireOptionsNoms(args))
+                // --lot est suivi de son dossier : les options des noms commencent après lui.
+                if (!LireOptionsNoms(args, commande == "--lot" ? 2 : 1))
                 {
                     Aide();
                     return 2;
@@ -76,6 +79,8 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
                         EnvironnementDemo.Supprimer();
                         Console.WriteLine("Environnement de démonstration supprimé : " + EnvironnementDemo.Racine);
                         return 0;
+                    case "--lot":
+                        return LotDemo.Ecrire(args.Length > 1 ? args[1] : null);
                     case "--aide":
                     case "/?":
                         Aide();
@@ -98,9 +103,10 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
         /// Options des noms (--client « Nom », --erp …) : transmises au processus du bureau masqué par des variables
         /// d'environnement (voir EnvironnementDemo.OptionsNoms). Renvoie false pour une option inconnue ou sans valeur.
         /// </summary>
-        private static bool LireOptionsNoms(string[] args)
+        /// <param name="apresCommande">Position de la première option quand la commande est donnée (2 après --lot et son dossier).</param>
+        private static bool LireOptionsNoms(string[] args, int apresCommande)
         {
-            int debut = args.Length > 0 && Array.Exists(EnvironnementDemo.OptionsNoms, o => o.Option == args[0].Trim().ToLowerInvariant()) ? 0 : 1;
+            int debut = args.Length > 0 && Array.Exists(EnvironnementDemo.OptionsNoms, o => o.Option == args[0].Trim().ToLowerInvariant()) ? 0 : apresCommande;
             for (int i = debut; i < args.Length; i += 2)
             {
                 string option = args[i].Trim().ToLowerInvariant();
@@ -127,7 +133,9 @@ namespace FlorenceDore.Connecteur.Outils.CapturesGuide
             Console.WriteLine("                          écran : sommaire, recherche, aide contextuelle, agrandissement, version imprimable");
             Console.WriteLine("                          (copies d'écran et controle.html à côté de l'outil)");
             Console.WriteLine("  --nettoyer              supprime l'environnement de démonstration");
-            Console.WriteLine("  Options de --captures et --controler : --client \"Nom\" --erp \"Nom\" --id-erp \"Information libre\"");
+            Console.WriteLine("  --lot \"dossier\"         écrit le lot de démonstration (premier envoi, envoi corrigé, envoi avec erreurs)");
+            Console.WriteLine("                          dans un dossier vide, sans toucher à l'environnement de démonstration");
+            Console.WriteLine("  Options de --captures, --controler et --lot : --client \"Nom\" --erp \"Nom\" --id-erp \"Information libre\"");
             Console.WriteLine("                          (noms affichés ; Florence Doré, Flowork et ID FLOWORK par défaut)");
         }
     }
